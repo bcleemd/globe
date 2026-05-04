@@ -1,0 +1,767 @@
+import { tts } from './tts.js';
+import { Tooltip } from './tooltip.js';
+
+const tooltip = new Tooltip();
+const BOUNDARY_EPSILON = 1e-7;
+const HIT_TEST_CELL_SIZE = 5;
+const MIN_POLYGON_AREA = 1e-9;
+const COUNTRY_BASE_FILL = 'rgba(100,160,220,0.12)';
+const COUNTRY_HOVER_FILL = 'rgba(100,190,255,0.35)';
+const COUNTRY_BORDER_COLOR = 'rgba(255,255,255,1)';
+const COUNTRY_BORDER_HALO_COLOR = 'rgba(0,0,0,0.70)';
+const US_STATE_BASE_FILL = 'rgba(0,0,0,0)';
+const US_STATE_HOVER_FILL = 'rgba(255,210,80,0.55)';
+const US_STATE_BORDER_COLOR = 'rgba(255,220,80,0.85)';
+const POLYGON_RENDER_ALTITUDE = 0.006;
+const POLYGON_CAP_CURVATURE_RESOLUTION = 1;
+const COUNTRY_BORDER_ALTITUDE = 0.024;
+const COUNTRY_BORDER_HALO_ALTITUDE = 0.023;
+const COUNTRY_BORDER_STROKE = 2.2;
+const COUNTRY_BORDER_HALO_STROKE = 4.2;
+const COUNTRY_BORDER_PATH_RESOLUTION = 1;
+const COUNTRY_BORDER_PATHS_ENABLED = false; // Disabled: duplicates the built-in polygon border stroke.
+const CITY_POINT_ALTITUDE = 0.032;
+const CAPITAL_POINT_RADIUS = 0.024;
+const MAJOR_CITY_POINT_RADIUS = 0.026;
+const CAPITAL_DOT_SIZE_PX = 6;
+const MAJOR_CITY_DOT_SIZE_PX = 7;
+const CAPITAL_POINT_COLOR = '#ff3344';
+const MAJOR_CITY_POINT_COLOR = '#1e90ff';
+const CAPITAL_HIT_RADIUS_PX = 13;
+const MAJOR_CITY_HIT_RADIUS_PX = 12;
+
+let mouseX = 0, mouseY = 0;
+let mouseMoved = false;   // 실제 마우스 이동 전까지 툴팁 차단 (초기 false-hover 방지)
+let pointHitTargets = [];
+let pointHitTestingEnabled = false;
+function updatePointerPosition(e) {
+  if (!Number.isFinite(e?.clientX) || !Number.isFinite(e?.clientY)) return;
+  mouseX = e.clientX;
+  mouseY = e.clientY;
+  mouseMoved = true;
+}
+document.addEventListener('pointermove', updatePointerPosition, { passive: true });
+document.addEventListener('pointerdown', updatePointerPosition, { passive: true });
+document.addEventListener('click', updatePointerPosition, true);
+
+// ── Polygon layer (countries + US states merged) ─────────────────────────────
+export function setupPolygonLayer(globe, polygonFeatures) {
+  let hovered = null;
+  let activeFeatures = sanitizePolygonFeatures(polygonFeatures);
+  let hitTester = createFeatureHitTester(activeFeatures);
+  let borderPaths = COUNTRY_BORDER_PATHS_ENABLED ? createCountryBorderPaths(activeFeatures) : [];
+
+  const capColor = f => {
+    if (f === hovered) return f._usState ? US_STATE_HOVER_FILL : COUNTRY_HOVER_FILL;
+    return f._usState ? US_STATE_BASE_FILL : COUNTRY_BASE_FILL;
+  };
+
+  const polygonAltitude = () => POLYGON_RENDER_ALTITUDE;
+
+  globe
+    .polygonsData(activeFeatures)
+    .polygonLabel(() => '')
+    .polygonsTransitionDuration(0)
+    .polygonCapCurvatureResolution(POLYGON_CAP_CURVATURE_RESOLUTION)
+    .polygonCapColor(capColor)
+    .polygonSideColor(() => 'rgba(0,0,0,0)')
+    .polygonStrokeColor(f => f._usState ? US_STATE_BORDER_COLOR : COUNTRY_BORDER_COLOR)
+    .polygonAltitude(polygonAltitude);
+
+  // Thick country border path layer is intentionally disabled because it
+  // duplicates the always-on polygon stroke and makes borders appear doubled.
+  if (COUNTRY_BORDER_PATHS_ENABLED) {
+    globe
+      .pathsData(borderPaths)
+      .pathPoints(d => d.points)
+      .pathPointLat(p => p.lat)
+      .pathPointLng(p => p.lng)
+      .pathPointAlt(p => p.alt)
+      .pathResolution(COUNTRY_BORDER_PATH_RESOLUTION)
+      .pathColor(d => d.color)
+      .pathStroke(d => d.stroke)
+      .pathDashLength(1)
+      .pathDashGap(0)
+      .pathTransitionDuration(0);
+  } else {
+    globe.pathsData([]);
+  }
+
+  const pointerTarget = getPolygonPointerTarget(globe);
+  pointerTarget.addEventListener('pointermove', handlePointerMove, { passive: true });
+  pointerTarget.addEventListener('pointerdown', updatePointerPosition, { passive: true });
+  pointerTarget.addEventListener('pointerleave', clearHover, { passive: true });
+  pointerTarget.addEventListener('click', handleClick);
+
+  function handlePointerMove(event) {
+    updatePointerPosition(event);
+
+    const point = getPointAtPointer(globe);
+    if (point) {
+      showPointTooltip(point);
+      setHovered(null);
+      return;
+    }
+
+    const feature = getFeatureAtPointer(globe, hitTester, hovered);
+    setHovered(feature);
+
+    if (feature && mouseMoved) {
+      tooltip.show(mouseX, mouseY, renderPolygonTooltip(feature));
+    } else {
+      tooltip.hide();
+    }
+  }
+
+  function handleClick(event) {
+    updatePointerPosition(event);
+    const point = getPointAtPointer(globe);
+    if (point) {
+      tts.speak(point.speech);
+      return;
+    }
+
+    const feature = getFeatureAtPointer(globe, hitTester);
+    if (!feature) return;
+    tts.speak(getFeatureName(feature));
+  }
+
+  function clearHover() {
+    setHovered(null);
+    tooltip.hide();
+  }
+
+  function setHovered(feature) {
+    if (feature === hovered) return;
+    hovered = feature;
+    globe
+      .polygonCapColor(capColor)
+      .polygonAltitude(polygonAltitude);
+  }
+
+  return {
+    setFeatures(nextFeatures) {
+      activeFeatures = sanitizePolygonFeatures(nextFeatures);
+      hitTester = createFeatureHitTester(activeFeatures);
+      borderPaths = COUNTRY_BORDER_PATHS_ENABLED ? createCountryBorderPaths(activeFeatures) : [];
+      globe.polygonsData(activeFeatures);
+      globe.pathsData(borderPaths);
+      if (hovered && !activeFeatures.includes(hovered)) clearHover();
+    },
+  };
+}
+
+export function sanitizePolygonFeatures(features) {
+  return features
+    .map(feature => {
+      const geometry = sanitizeGeometry(feature.geometry);
+      if (!geometry) return null;
+      return geometry === feature.geometry ? feature : { ...feature, geometry };
+    })
+    .filter(Boolean);
+}
+
+function sanitizeGeometry(geometry) {
+  if (!geometry) return null;
+
+  if (geometry.type === 'Polygon') {
+    const coordinates = sanitizePolygonCoordinates(geometry.coordinates);
+    return coordinates ? geometryWithCoordinates(geometry, coordinates) : null;
+  }
+
+  if (geometry.type === 'MultiPolygon') {
+    const coordinates = [];
+    let changed = false;
+
+    geometry.coordinates.forEach(polygon => {
+      const cleanPolygon = sanitizePolygonCoordinates(polygon);
+      if (cleanPolygon) {
+        coordinates.push(cleanPolygon);
+        if (cleanPolygon !== polygon) changed = true;
+      } else {
+        changed = true;
+      }
+    });
+
+    if (!coordinates.length) return null;
+    return changed ? { ...geometry, coordinates } : geometry;
+  }
+
+  return geometry;
+}
+
+function sanitizePolygonCoordinates(polygon) {
+  if (!Array.isArray(polygon) || !polygon.length) return null;
+
+  const [outerRing, ...holes] = polygon;
+  if (!isValidAreaRing(outerRing)) return null;
+
+  const cleanHoles = holes.filter(isValidAreaRing);
+  return cleanHoles.length === holes.length ? polygon : [outerRing, ...cleanHoles];
+}
+
+function geometryWithCoordinates(geometry, coordinates) {
+  return coordinates === geometry.coordinates ? geometry : { ...geometry, coordinates };
+}
+
+function isValidAreaRing(ring) {
+  return Boolean(indexRing(ring));
+}
+
+function createCountryBorderPaths(features) {
+  const paths = [];
+
+  features
+    .filter(feature => !feature._usState)
+    .forEach(feature => {
+      getFeatureRings(feature).forEach((ring, ringIndex) => {
+        const points = ring
+          .map(coord => {
+            if (!Array.isArray(coord) || coord.length < 2) return null;
+            const lng = Number(coord[0]);
+            const lat = Number(coord[1]);
+            return Number.isFinite(lng) && Number.isFinite(lat) ? { lat, lng } : null;
+          })
+          .filter(Boolean);
+
+        if (points.length >= 2) {
+          const id = `${feature.__id || getFeatureName(feature)}:${ringIndex}`;
+          paths.push({
+            id: `${id}:halo`,
+            color: COUNTRY_BORDER_HALO_COLOR,
+            stroke: COUNTRY_BORDER_HALO_STROKE,
+            points: points.map(point => ({ ...point, alt: COUNTRY_BORDER_HALO_ALTITUDE })),
+          });
+          paths.push({
+            id: `${id}:line`,
+            color: COUNTRY_BORDER_COLOR,
+            stroke: COUNTRY_BORDER_STROKE,
+            points: points.map(point => ({ ...point, alt: COUNTRY_BORDER_ALTITUDE })),
+          });
+        }
+      });
+    });
+
+  return paths;
+}
+
+function getFeatureRings(feature) {
+  const { geometry } = feature;
+  if (!geometry) return [];
+
+  if (geometry.type === 'Polygon') return geometry.coordinates;
+  if (geometry.type === 'MultiPolygon') return geometry.coordinates.flat();
+  return [];
+}
+
+function getPolygonPointerTarget(globe) {
+  try {
+    const renderer = typeof globe.renderer === 'function' ? globe.renderer() : null;
+    if (renderer?.domElement) return renderer.domElement;
+  } catch {
+    // Fall through to the container.
+  }
+
+  return document.getElementById('globe-container') || document;
+}
+
+export function setPointHitTestingEnabled(enabled) {
+  pointHitTestingEnabled = Boolean(enabled);
+}
+
+function getPointAtPointer(globe) {
+  if (!pointHitTestingEnabled || !pointHitTargets.length) return null;
+  if (typeof globe.getScreenCoords !== 'function') return null;
+
+  const rect = getRendererRect(globe);
+
+  for (let i = pointHitTargets.length - 1; i >= 0; i--) {
+    const point = pointHitTargets[i];
+    if (!isPointFacingCamera(globe, point)) continue;
+
+    try {
+      const screen = globe.getScreenCoords(point.lat, point.lng, CITY_POINT_ALTITUDE);
+      if (!Number.isFinite(screen?.x) || !Number.isFinite(screen?.y)) continue;
+
+      const x = screen.x + rect.left;
+      const y = screen.y + rect.top;
+      if (Math.hypot(mouseX - x, mouseY - y) <= point.hitRadiusPx) return point;
+    } catch {
+      // Ignore projection failures and allow polygon hover below.
+    }
+  }
+
+  return null;
+}
+
+function getRendererRect(globe) {
+  try {
+    const renderer = typeof globe.renderer === 'function' ? globe.renderer() : null;
+    const rect = renderer?.domElement?.getBoundingClientRect();
+    if (rect) return rect;
+  } catch {
+    // Fall through to a zero offset.
+  }
+
+  return { left: 0, top: 0 };
+}
+
+function isPointFacingCamera(globe, point) {
+  try {
+    const camera = typeof globe.camera === 'function' ? globe.camera() : null;
+    const coords = typeof globe.getCoords === 'function'
+      ? globe.getCoords(point.lat, point.lng, CITY_POINT_ALTITUDE)
+      : null;
+    if (!camera?.position || !coords) return true;
+
+    const cameraDistance = vectorLength(camera.position);
+    const pointDistance = vectorLength(coords);
+    const globeRadius = typeof globe.getGlobeRadius === 'function' ? globe.getGlobeRadius() : 100;
+    if (!Number.isFinite(cameraDistance) || !Number.isFinite(pointDistance) || cameraDistance <= 0 || pointDistance <= 0) {
+      return true;
+    }
+
+    const facingCos = vectorDot(coords, camera.position) / (pointDistance * cameraDistance);
+    const horizonCos = Math.max(0, Math.min(0.98, (globeRadius / cameraDistance) - 0.04));
+    return facingCos > horizonCos;
+  } catch {
+    return true;
+  }
+}
+
+function vectorDot(a, b) {
+  return (Number(a?.x) * Number(b?.x)) +
+    (Number(a?.y) * Number(b?.y)) +
+    (Number(a?.z) * Number(b?.z));
+}
+
+function vectorLength(v) {
+  return Math.hypot(Number(v?.x), Number(v?.y), Number(v?.z));
+}
+
+function getMouseGlobeCoords(globe) {
+  const fastCoords = getMouseGlobeCoordsFromCamera(globe);
+  if (fastCoords) return fastCoords;
+
+  if (typeof globe.toGlobeCoords !== 'function') return null;
+
+  try {
+    const coords = globe.toGlobeCoords(mouseX, mouseY);
+    return Number.isFinite(coords?.lng) && Number.isFinite(coords?.lat) ? coords : null;
+  } catch {
+    return null;
+  }
+}
+
+function getMouseGlobeCoordsFromCamera(globe) {
+  try {
+    const camera = typeof globe.camera === 'function' ? globe.camera() : null;
+    const renderer = typeof globe.renderer === 'function' ? globe.renderer() : null;
+    const radius = typeof globe.getGlobeRadius === 'function' ? globe.getGlobeRadius() : null;
+    if (!camera?.position || !renderer?.domElement || !Number.isFinite(radius)) return null;
+
+    const rect = renderer.domElement.getBoundingClientRect();
+    if (!rect.width || !rect.height) return null;
+    if (mouseX < rect.left || mouseX > rect.right || mouseY < rect.top || mouseY > rect.bottom) {
+      return null;
+    }
+
+    const ndcX = ((mouseX - rect.left) / rect.width) * 2 - 1;
+    const ndcY = -(((mouseY - rect.top) / rect.height) * 2 - 1);
+    const Vector3 = camera.position.constructor;
+    const rayPoint = new Vector3(ndcX, ndcY, 0.5);
+    if (typeof rayPoint.unproject !== 'function') return null;
+
+    rayPoint.unproject(camera);
+    const origin = camera.position.clone();
+    const direction = rayPoint.sub(origin).normalize();
+    const b = origin.dot(direction);
+    const c = origin.dot(origin) - radius * radius;
+    const discriminant = b * b - c;
+    if (discriminant < 0) return null;
+
+    const sqrtDiscriminant = Math.sqrt(discriminant);
+    let distance = -b - sqrtDiscriminant;
+    if (distance < 0) distance = -b + sqrtDiscriminant;
+    if (distance < 0) return null;
+
+    const point = origin.clone().add(direction.multiplyScalar(distance));
+    const coords = globe.toGeoCoords(point);
+    return Number.isFinite(coords?.lng) && Number.isFinite(coords?.lat) ? coords : null;
+  } catch {
+    return null;
+  }
+}
+
+function getFeatureAtPointer(globe, hitTester, preferredFeature = null) {
+  const coords = getMouseGlobeCoords(globe);
+  if (!coords) return null;
+  return hitTester(coords.lng, coords.lat, preferredFeature);
+}
+
+function getFeatureName(feature) {
+  return feature._usState
+    ? feature.properties.name
+    : (feature.properties.name || feature.properties.ADMIN || '');
+}
+
+function renderPolygonTooltip(feature) {
+  const icon = feature._usState ? '🗽 ' : '🌍 ';
+  const sub = feature._usState ? 'US State' : 'Country';
+  return `<div class="tt-title">${icon}${getFeatureName(feature)}</div>
+          <div class="tt-sub">${sub}</div>`;
+}
+
+function createFeatureHitTester(features) {
+  const indexedFeatures = features
+    .map(indexFeature)
+    .filter(Boolean)
+    .sort((a, b) => {
+      if (a.feature._usState !== b.feature._usState) return a.feature._usState ? -1 : 1;
+      return a.area - b.area;
+    });
+  const indexedByFeature = new Map(indexedFeatures.map(feature => [feature.feature, feature]));
+  const grid = buildFeatureGrid(indexedFeatures);
+
+  return (lng, lat, preferredFeature) => {
+    const preferred = indexedByFeature.get(preferredFeature);
+    if (preferred && featureContainsLngLat(preferred, lng, lat)) return preferred.feature;
+
+    const candidates = grid.get(cellKey(lng, lat)) || indexedFeatures;
+    for (const feature of candidates) {
+      if (featureContainsLngLat(feature, lng, lat)) return feature.feature;
+    }
+    return null;
+  };
+}
+
+function buildFeatureGrid(indexedFeatures) {
+  const grid = new Map();
+
+  indexedFeatures.forEach(feature => {
+    const touchedCells = new Set();
+    feature.polygons.forEach(polygon => {
+      const latStart = coordinateToCell(polygon.outer.minLat, -90, 180);
+      const latEnd = coordinateToCell(polygon.outer.maxLat, -90, 180);
+
+      ringLngIntervals(polygon.outer).forEach(([minLng, maxLng]) => {
+        const lngStart = coordinateToCell(minLng, -180, 360);
+        const lngEnd = coordinateToCell(maxLng, -180, 360);
+
+        for (let latCell = latStart; latCell <= latEnd; latCell++) {
+          for (let lngCell = lngStart; lngCell <= lngEnd; lngCell++) {
+            touchedCells.add(`${lngCell}:${latCell}`);
+          }
+        }
+      });
+    });
+
+    touchedCells.forEach(key => {
+      if (!grid.has(key)) grid.set(key, []);
+      grid.get(key).push(feature);
+    });
+  });
+
+  return grid;
+}
+
+function cellKey(lng, lat) {
+  return `${coordinateToCell(normalizeLongitude(lng), -180, 360)}:${coordinateToCell(lat, -90, 180)}`;
+}
+
+function coordinateToCell(value, min, span) {
+  const max = min + span;
+  const clamped = Math.max(min, Math.min(max - BOUNDARY_EPSILON, value));
+  return Math.floor((clamped - min) / HIT_TEST_CELL_SIZE);
+}
+
+function ringLngIntervals(ring) {
+  const width = ring.maxLng - ring.minLng;
+  if (width >= 360) return [[-180, 180]];
+
+  const start = normalizeLongitude(ring.minLng);
+  const end = start + width;
+  if (end <= 180) return [[start, end]];
+
+  return [
+    [start, 180],
+    [-180, end - 360],
+  ];
+}
+
+function normalizeLongitude(lng) {
+  return ((((lng + 180) % 360) + 360) % 360) - 180;
+}
+
+function indexFeature(feature) {
+  const { geometry } = feature;
+  if (!geometry) return null;
+
+  if (geometry.type === 'Polygon') {
+    const polygon = indexPolygon(geometry.coordinates);
+    return polygon ? {
+      feature,
+      polygons: [polygon],
+      area: polygon.area,
+    } : null;
+  }
+
+  if (geometry.type === 'MultiPolygon') {
+    const polygons = geometry.coordinates.map(indexPolygon).filter(Boolean);
+    if (!polygons.length) return null;
+    return {
+      feature,
+      polygons,
+      area: polygons.reduce((sum, polygon) => sum + polygon.area, 0),
+    };
+  }
+
+  return null;
+}
+
+function indexPolygon(polygon) {
+  const [outerRing, ...holes] = polygon;
+  const outer = indexRing(outerRing);
+  if (!outer) return null;
+
+  return {
+    outer,
+    holes: holes.map(indexRing).filter(Boolean),
+    area: Math.abs(outer.area),
+  };
+}
+
+function indexRing(ring) {
+  if (!Array.isArray(ring) || ring.length < 4) {
+    return null;
+  }
+
+  const points = unwrapRing(ring);
+  if (points.length < 4) return null;
+
+  const area = ringArea(points);
+  if (Math.abs(area) < MIN_POLYGON_AREA) {
+    return null;
+  }
+
+  let minLng = Infinity;
+  let maxLng = -Infinity;
+  let minLat = Infinity;
+  let maxLat = -Infinity;
+
+  points.forEach(([lng, lat]) => {
+    minLng = Math.min(minLng, lng);
+    maxLng = Math.max(maxLng, lng);
+    minLat = Math.min(minLat, lat);
+    maxLat = Math.max(maxLat, lat);
+  });
+
+  return {
+    points,
+    area,
+    minLng,
+    maxLng,
+    minLat,
+    maxLat,
+    centerLng: (minLng + maxLng) / 2,
+  };
+}
+
+function unwrapRing(ring) {
+  const points = [];
+  let offset = 0;
+  let previousLng = null;
+
+  for (const coord of ring) {
+    if (!Array.isArray(coord) || coord.length < 2) continue;
+    const rawLng = Number(coord[0]);
+    const lat = Number(coord[1]);
+    if (!Number.isFinite(rawLng) || !Number.isFinite(lat)) continue;
+
+    let lng = rawLng + offset;
+    if (previousLng !== null) {
+      while (lng - previousLng > 180) {
+        offset -= 360;
+        lng -= 360;
+      }
+      while (lng - previousLng < -180) {
+        offset += 360;
+        lng += 360;
+      }
+    }
+
+    points.push([lng, lat]);
+    previousLng = lng;
+  }
+
+  if (points.length && !samePoint(points[0], points[points.length - 1])) {
+    points.push([...points[0]]);
+  }
+
+  return points;
+}
+
+function samePoint(a, b) {
+  return Math.abs(a[0] - b[0]) <= BOUNDARY_EPSILON &&
+    Math.abs(a[1] - b[1]) <= BOUNDARY_EPSILON;
+}
+
+function featureContainsLngLat(indexedFeature, lng, lat) {
+  return indexedFeature.polygons.some(polygon => polygonContainsLngLat(polygon, lng, lat));
+}
+
+function polygonContainsLngLat(polygon, lng, lat) {
+  if (!ringContainsLngLat(polygon.outer, lng, lat)) return false;
+  return !polygon.holes.some(hole => ringContainsLngLat(hole, lng, lat));
+}
+
+function ringContainsLngLat(ring, lng, lat) {
+  if (lat < ring.minLat - BOUNDARY_EPSILON || lat > ring.maxLat + BOUNDARY_EPSILON) {
+    return false;
+  }
+
+  const testLng = lng + (Math.round((ring.centerLng - lng) / 360) * 360);
+  if (testLng < ring.minLng - BOUNDARY_EPSILON || testLng > ring.maxLng + BOUNDARY_EPSILON) {
+    return false;
+  }
+
+  const { points } = ring;
+  let inside = false;
+  for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
+    const [lngI, latI] = points[i];
+    const [lngJ, latJ] = points[j];
+
+    if (pointOnSegment(testLng, lat, lngI, latI, lngJ, latJ)) {
+      return true;
+    }
+
+    const crossesLat = (latI > lat) !== (latJ > lat);
+    if (!crossesLat) continue;
+
+    const intersectLng = ((lngJ - lngI) * (lat - latI)) / (latJ - latI) + lngI;
+    if (testLng < intersectLng) inside = !inside;
+  }
+  return inside;
+}
+
+function pointOnSegment(px, py, ax, ay, bx, by) {
+  const dx = bx - ax;
+  const dy = by - ay;
+  const length = Math.hypot(dx, dy);
+  if (length <= BOUNDARY_EPSILON) return false;
+
+  const cross = ((px - ax) * dy) - ((py - ay) * dx);
+  if (Math.abs(cross) > BOUNDARY_EPSILON * Math.max(1, length)) return false;
+
+  const dot = ((px - ax) * dx) + ((py - ay) * dy);
+  return dot >= -BOUNDARY_EPSILON && dot <= (length * length) + BOUNDARY_EPSILON;
+}
+
+function ringArea(ring) {
+  let area = 0;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [lngI, latI] = ring[i];
+    const [lngJ, latJ] = ring[j];
+    area += lngJ * latI - lngI * latJ;
+  }
+  return area / 2;
+}
+
+// ── City/Capital point layer ─────────────────────────────────────────────────
+export function setupPointLayer(globe, worldCities, usData) {
+  const points = [
+    ...worldCities.map(c => ({
+      lat   : c.lat,
+      lng   : c.lon,
+      color : c.type === 'Capital' ? CAPITAL_POINT_COLOR : MAJOR_CITY_POINT_COLOR,
+      radius: c.type === 'Capital' ? CAPITAL_POINT_RADIUS : MAJOR_CITY_POINT_RADIUS,
+      dotSizePx: c.type === 'Capital' ? CAPITAL_DOT_SIZE_PX : MAJOR_CITY_DOT_SIZE_PX,
+      hitRadiusPx: c.type === 'Capital' ? CAPITAL_HIT_RADIUS_PX : MAJOR_CITY_HIT_RADIUS_PX,
+      label : c.name,
+      sub   : c.type === 'Capital' ? `Capital of ${c.country}` : `Major city · ${c.country}`,
+      speech: `${c.name} in ${c.country}`,
+    })),
+    ...usData.map(d => ({
+      lat   : d.lat,
+      lng   : d.lon,
+      color : d.type === 'State Capital' ? CAPITAL_POINT_COLOR : MAJOR_CITY_POINT_COLOR,
+      radius: d.type === 'State Capital' ? CAPITAL_POINT_RADIUS : MAJOR_CITY_POINT_RADIUS,
+      dotSizePx: d.type === 'State Capital' ? CAPITAL_DOT_SIZE_PX : MAJOR_CITY_DOT_SIZE_PX,
+      hitRadiusPx: d.type === 'State Capital' ? CAPITAL_HIT_RADIUS_PX : MAJOR_CITY_HIT_RADIUS_PX,
+      label : d.name,
+      sub   : d.type === 'State Capital' ? `Capital of ${d.state}` : `Major city · ${d.state}`,
+      speech: `${d.name} in ${d.state}`,
+    })),
+  ];
+
+  pointHitTargets = points;
+  setPointHitTestingEnabled(true);
+
+  globe
+    .htmlLat(d => d.lat)
+    .htmlLng(d => d.lng)
+    .htmlAltitude(CITY_POINT_ALTITUDE)
+    .htmlElement(createCityDotElement)
+    .htmlElementVisibilityModifier((el, isVisible) => {
+      el.style.visibility = isVisible && isPointFacingCamera(globe, el.__cityPoint) ? 'visible' : 'hidden';
+    })
+    .htmlElementsData(points)
+    .pointsData(points)
+    .pointLat(d => d.lat)
+    .pointLng(d => d.lng)
+    .pointColor(d => d.color)
+    .pointAltitude(CITY_POINT_ALTITUDE)
+    .pointRadius(d => d.radius)
+    .pointResolution(12);
+
+  return points;
+}
+
+function markerIcon(color) {
+  if (color === CAPITAL_POINT_COLOR) return '🔴';
+  return '🔵';
+}
+
+function showPointTooltip(point) {
+  if (!point || !mouseMoved) {
+    tooltip.hide();
+    return;
+  }
+
+  tooltip.show(mouseX, mouseY,
+    `<div class="tt-title">${markerIcon(point.color)} ${point.label}</div>
+     <div class="tt-sub">${point.sub}</div>`);
+}
+
+function createCityDotElement(point) {
+  const dot = document.createElement('span');
+  dot.className = `city-dot ${point.color === CAPITAL_POINT_COLOR ? 'capital' : 'major'}`;
+  dot.style.setProperty('--city-dot-color', point.color);
+  dot.style.setProperty('--city-dot-size', `${point.dotSizePx}px`);
+  dot.setAttribute('aria-hidden', 'true');
+  dot.__cityPoint = point;
+  return dot;
+}
+
+// ── Label layer ──────────────────────────────────────────────────────────────
+export function setupLabelLayer(globe, worldCities, usData) {
+  const labels = [
+    ...worldCities
+      .filter(c => c.type === 'Capital')
+      .map(c => ({ lat: c.lat, lng: c.lon, text: c.name, size: 0.38 })),
+    ...usData
+      .filter(d => d.type === 'State Capital')
+      .map(d => ({ lat: d.lat, lng: d.lon, text: d.name, size: 0.28 })),
+  ];
+
+  globe
+    .labelsData(labels)
+    .labelLat(d => d.lat)
+    .labelLng(d => d.lng)
+    .labelText(d => d.text)
+    .labelSize(d => d.size)
+    .labelDotRadius(0.22)
+    .labelColor(() => 'rgba(255,255,255,0.88)')
+    .labelResolution(2)
+    .labelAltitude(0.016);
+}

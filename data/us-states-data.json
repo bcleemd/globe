@@ -1,0 +1,818 @@
+[
+  {
+    "name": "Montgomery",
+    "state": "Alabama",
+    "abbr": "AL",
+    "type": "State Capital",
+    "lat": 32.3792,
+    "lon": -86.3077
+  },
+  {
+    "name": "Birmingham",
+    "state": "Alabama",
+    "abbr": "AL",
+    "type": "Major City",
+    "lat": 33.520661,
+    "lon": -86.80249
+  },
+  {
+    "name": "Huntsville",
+    "state": "Alabama",
+    "abbr": "AL",
+    "type": "Major City",
+    "lat": 34.730369,
+    "lon": -86.586104
+  },
+  {
+    "name": "Juneau",
+    "state": "Alaska",
+    "abbr": "AK",
+    "type": "State Capital",
+    "lat": 58.3019,
+    "lon": -134.4197
+  },
+  {
+    "name": "Anchorage",
+    "state": "Alaska",
+    "abbr": "AK",
+    "type": "Major City",
+    "lat": 61.218056,
+    "lon": -149.900278
+  },
+  {
+    "name": "Phoenix",
+    "state": "Arizona",
+    "abbr": "AZ",
+    "type": "State Capital",
+    "lat": 33.4484,
+    "lon": -112.074
+  },
+  {
+    "name": "Tucson",
+    "state": "Arizona",
+    "abbr": "AZ",
+    "type": "Major City",
+    "lat": 32.221743,
+    "lon": -110.926479
+  },
+  {
+    "name": "Mesa",
+    "state": "Arizona",
+    "abbr": "AZ",
+    "type": "Major City",
+    "lat": 33.415184,
+    "lon": -111.831472
+  },
+  {
+    "name": "Little Rock",
+    "state": "Arkansas",
+    "abbr": "AR",
+    "type": "State Capital",
+    "lat": 34.7465,
+    "lon": -92.2896
+  },
+  {
+    "name": "Fayetteville",
+    "state": "Arkansas",
+    "abbr": "AR",
+    "type": "Major City",
+    "lat": 36.082156,
+    "lon": -94.171854
+  },
+  {
+    "name": "Sacramento",
+    "state": "California",
+    "abbr": "CA",
+    "type": "State Capital",
+    "lat": 38.5816,
+    "lon": -121.4944
+  },
+  {
+    "name": "Los Angeles",
+    "state": "California",
+    "abbr": "CA",
+    "type": "Major City",
+    "lat": 34.052235,
+    "lon": -118.243683
+  },
+  {
+    "name": "San Diego",
+    "state": "California",
+    "abbr": "CA",
+    "type": "Major City",
+    "lat": 32.715736,
+    "lon": -117.161087
+  },
+  {
+    "name": "San Jose",
+    "state": "California",
+    "abbr": "CA",
+    "type": "Major City",
+    "lat": 37.338208,
+    "lon": -121.886329
+  },
+  {
+    "name": "Denver",
+    "state": "Colorado",
+    "abbr": "CO",
+    "type": "State Capital",
+    "lat": 39.7392,
+    "lon": -104.9903
+  },
+  {
+    "name": "Colorado Springs",
+    "state": "Colorado",
+    "abbr": "CO",
+    "type": "Major City",
+    "lat": 38.833882,
+    "lon": -104.821363
+  },
+  {
+    "name": "Hartford",
+    "state": "Connecticut",
+    "abbr": "CT",
+    "type": "State Capital",
+    "lat": 41.7658,
+    "lon": -72.6734
+  },
+  {
+    "name": "Bridgeport",
+    "state": "Connecticut",
+    "abbr": "CT",
+    "type": "Major City",
+    "lat": 41.18655,
+    "lon": -73.195177
+  },
+  {
+    "name": "Dover",
+    "state": "Delaware",
+    "abbr": "DE",
+    "type": "State Capital",
+    "lat": 39.1582,
+    "lon": -75.5244
+  },
+  {
+    "name": "Wilmington",
+    "state": "Delaware",
+    "abbr": "DE",
+    "type": "Major City",
+    "lat": 39.739072,
+    "lon": -75.539787
+  },
+  {
+    "name": "Tallahassee",
+    "state": "Florida",
+    "abbr": "FL",
+    "type": "State Capital",
+    "lat": 30.4383,
+    "lon": -84.2807
+  },
+  {
+    "name": "Miami",
+    "state": "Florida",
+    "abbr": "FL",
+    "type": "Major City",
+    "lat": 25.76168,
+    "lon": -80.19179
+  },
+  {
+    "name": "Tampa",
+    "state": "Florida",
+    "abbr": "FL",
+    "type": "Major City",
+    "lat": 27.950575,
+    "lon": -82.457178
+  },
+  {
+    "name": "Atlanta",
+    "state": "Georgia",
+    "abbr": "GA",
+    "type": "State Capital",
+    "lat": 33.749,
+    "lon": -84.388
+  },
+  {
+    "name": "Savannah",
+    "state": "Georgia",
+    "abbr": "GA",
+    "type": "Major City",
+    "lat": 32.080899,
+    "lon": -81.091203
+  },
+  {
+    "name": "Honolulu",
+    "state": "Hawaii",
+    "abbr": "HI",
+    "type": "State Capital",
+    "lat": 21.3069,
+    "lon": -157.8583
+  },
+  {
+    "name": "Hilo",
+    "state": "Hawaii",
+    "abbr": "HI",
+    "type": "Major City",
+    "lat": 19.70693,
+    "lon": -155.085999
+  },
+  {
+    "name": "Boise",
+    "state": "Idaho",
+    "abbr": "ID",
+    "type": "State Capital",
+    "lat": 43.615,
+    "lon": -116.2023
+  },
+  {
+    "name": "Springfield",
+    "state": "Illinois",
+    "abbr": "IL",
+    "type": "State Capital",
+    "lat": 39.7817,
+    "lon": -89.6501
+  },
+  {
+    "name": "Chicago",
+    "state": "Illinois",
+    "abbr": "IL",
+    "type": "Major City",
+    "lat": 41.878113,
+    "lon": -87.629799
+  },
+  {
+    "name": "Indianapolis",
+    "state": "Indiana",
+    "abbr": "IN",
+    "type": "State Capital",
+    "lat": 39.7684,
+    "lon": -86.1581
+  },
+  {
+    "name": "Fort Wayne",
+    "state": "Indiana",
+    "abbr": "IN",
+    "type": "Major City",
+    "lat": 41.079273,
+    "lon": -85.139351
+  },
+  {
+    "name": "Des Moines",
+    "state": "Iowa",
+    "abbr": "IA",
+    "type": "State Capital",
+    "lat": 41.6005,
+    "lon": -93.6091
+  },
+  {
+    "name": "Cedar Rapids",
+    "state": "Iowa",
+    "abbr": "IA",
+    "type": "Major City",
+    "lat": 41.977879,
+    "lon": -91.665623
+  },
+  {
+    "name": "Topeka",
+    "state": "Kansas",
+    "abbr": "KS",
+    "type": "State Capital",
+    "lat": 39.0558,
+    "lon": -95.689
+  },
+  {
+    "name": "Wichita",
+    "state": "Kansas",
+    "abbr": "KS",
+    "type": "Major City",
+    "lat": 37.688889,
+    "lon": -97.336111
+  },
+  {
+    "name": "Frankfort",
+    "state": "Kentucky",
+    "abbr": "KY",
+    "type": "State Capital",
+    "lat": 38.2009,
+    "lon": -84.8733
+  },
+  {
+    "name": "Lexington",
+    "state": "Kentucky",
+    "abbr": "KY",
+    "type": "Major City",
+    "lat": 38.040584,
+    "lon": -84.503716
+  },
+  {
+    "name": "Baton Rouge",
+    "state": "Louisiana",
+    "abbr": "LA",
+    "type": "State Capital",
+    "lat": 30.4515,
+    "lon": -91.1871
+  },
+  {
+    "name": "New Orleans",
+    "state": "Louisiana",
+    "abbr": "LA",
+    "type": "Major City",
+    "lat": 29.951066,
+    "lon": -90.071532
+  },
+  {
+    "name": "Augusta",
+    "state": "Maine",
+    "abbr": "ME",
+    "type": "State Capital",
+    "lat": 44.3106,
+    "lon": -69.7795
+  },
+  {
+    "name": "Portland",
+    "state": "Maine",
+    "abbr": "ME",
+    "type": "Major City",
+    "lat": 43.661471,
+    "lon": -70.255326
+  },
+  {
+    "name": "Annapolis",
+    "state": "Maryland",
+    "abbr": "MD",
+    "type": "State Capital",
+    "lat": 38.9784,
+    "lon": -76.4922
+  },
+  {
+    "name": "Baltimore",
+    "state": "Maryland",
+    "abbr": "MD",
+    "type": "Major City",
+    "lat": 39.290385,
+    "lon": -76.612189
+  },
+  {
+    "name": "Boston",
+    "state": "Massachusetts",
+    "abbr": "MA",
+    "type": "State Capital",
+    "lat": 42.3601,
+    "lon": -71.0589
+  },
+  {
+    "name": "Lansing",
+    "state": "Michigan",
+    "abbr": "MI",
+    "type": "State Capital",
+    "lat": 42.7325,
+    "lon": -84.5555
+  },
+  {
+    "name": "Detroit",
+    "state": "Michigan",
+    "abbr": "MI",
+    "type": "Major City",
+    "lat": 42.331427,
+    "lon": -83.045754
+  },
+  {
+    "name": "St. Paul",
+    "state": "Minnesota",
+    "abbr": "MN",
+    "type": "State Capital",
+    "lat": 44.9537,
+    "lon": -93.09
+  },
+  {
+    "name": "Minneapolis",
+    "state": "Minnesota",
+    "abbr": "MN",
+    "type": "Major City",
+    "lat": 44.977753,
+    "lon": -93.265011
+  },
+  {
+    "name": "Jackson",
+    "state": "Mississippi",
+    "abbr": "MS",
+    "type": "State Capital",
+    "lat": 32.2988,
+    "lon": -90.1848
+  },
+  {
+    "name": "Gulfport",
+    "state": "Mississippi",
+    "abbr": "MS",
+    "type": "Major City",
+    "lat": 30.36742,
+    "lon": -89.092816
+  },
+  {
+    "name": "Jefferson City",
+    "state": "Missouri",
+    "abbr": "MO",
+    "type": "State Capital",
+    "lat": 38.5767,
+    "lon": -92.1735
+  },
+  {
+    "name": "Kansas City",
+    "state": "Missouri",
+    "abbr": "MO",
+    "type": "Major City",
+    "lat": 39.099727,
+    "lon": -94.578567
+  },
+  {
+    "name": "Helena",
+    "state": "Montana",
+    "abbr": "MT",
+    "type": "State Capital",
+    "lat": 46.5891,
+    "lon": -112.0391
+  },
+  {
+    "name": "Billings",
+    "state": "Montana",
+    "abbr": "MT",
+    "type": "Major City",
+    "lat": 45.783286,
+    "lon": -108.50069
+  },
+  {
+    "name": "Lincoln",
+    "state": "Nebraska",
+    "abbr": "NE",
+    "type": "State Capital",
+    "lat": 40.8136,
+    "lon": -96.7026
+  },
+  {
+    "name": "Omaha",
+    "state": "Nebraska",
+    "abbr": "NE",
+    "type": "Major City",
+    "lat": 41.256537,
+    "lon": -95.934503
+  },
+  {
+    "name": "Carson City",
+    "state": "Nevada",
+    "abbr": "NV",
+    "type": "State Capital",
+    "lat": 39.1638,
+    "lon": -119.7674
+  },
+  {
+    "name": "Las Vegas",
+    "state": "Nevada",
+    "abbr": "NV",
+    "type": "Major City",
+    "lat": 36.169941,
+    "lon": -115.13983
+  },
+  {
+    "name": "Concord",
+    "state": "New Hampshire",
+    "abbr": "NH",
+    "type": "State Capital",
+    "lat": 43.2081,
+    "lon": -71.5376
+  },
+  {
+    "name": "Manchester",
+    "state": "New Hampshire",
+    "abbr": "NH",
+    "type": "Major City",
+    "lat": 42.99564,
+    "lon": -71.454789
+  },
+  {
+    "name": "Trenton",
+    "state": "New Jersey",
+    "abbr": "NJ",
+    "type": "State Capital",
+    "lat": 40.2206,
+    "lon": -74.7597
+  },
+  {
+    "name": "Newark",
+    "state": "New Jersey",
+    "abbr": "NJ",
+    "type": "Major City",
+    "lat": 40.735657,
+    "lon": -74.172367
+  },
+  {
+    "name": "Santa Fe",
+    "state": "New Mexico",
+    "abbr": "NM",
+    "type": "State Capital",
+    "lat": 35.687,
+    "lon": -105.9378
+  },
+  {
+    "name": "Albuquerque",
+    "state": "New Mexico",
+    "abbr": "NM",
+    "type": "Major City",
+    "lat": 35.084386,
+    "lon": -106.650422
+  },
+  {
+    "name": "Albany",
+    "state": "New York",
+    "abbr": "NY",
+    "type": "State Capital",
+    "lat": 42.6526,
+    "lon": -73.7562
+  },
+  {
+    "name": "New York",
+    "state": "New York",
+    "abbr": "NY",
+    "type": "Major City",
+    "lat": 40.712776,
+    "lon": -74.005974
+  },
+  {
+    "name": "Raleigh",
+    "state": "North Carolina",
+    "abbr": "NC",
+    "type": "State Capital",
+    "lat": 35.7796,
+    "lon": -78.6382
+  },
+  {
+    "name": "Charlotte",
+    "state": "North Carolina",
+    "abbr": "NC",
+    "type": "Major City",
+    "lat": 35.227087,
+    "lon": -80.843127
+  },
+  {
+    "name": "Bismarck",
+    "state": "North Dakota",
+    "abbr": "ND",
+    "type": "State Capital",
+    "lat": 46.8083,
+    "lon": -100.7837
+  },
+  {
+    "name": "Fargo",
+    "state": "North Dakota",
+    "abbr": "ND",
+    "type": "Major City",
+    "lat": 46.877186,
+    "lon": -96.789803
+  },
+  {
+    "name": "Columbus",
+    "state": "Ohio",
+    "abbr": "OH",
+    "type": "State Capital",
+    "lat": 39.9612,
+    "lon": -82.9988
+  },
+  {
+    "name": "Cleveland",
+    "state": "Ohio",
+    "abbr": "OH",
+    "type": "Major City",
+    "lat": 41.49932,
+    "lon": -81.694361
+  },
+  {
+    "name": "Oklahoma City",
+    "state": "Oklahoma",
+    "abbr": "OK",
+    "type": "State Capital",
+    "lat": 35.4676,
+    "lon": -97.5164
+  },
+  {
+    "name": "Tulsa",
+    "state": "Oklahoma",
+    "abbr": "OK",
+    "type": "Major City",
+    "lat": 36.15398,
+    "lon": -95.992775
+  },
+  {
+    "name": "Salem",
+    "state": "Oregon",
+    "abbr": "OR",
+    "type": "State Capital",
+    "lat": 44.9429,
+    "lon": -123.0351
+  },
+  {
+    "name": "Portland",
+    "state": "Oregon",
+    "abbr": "OR",
+    "type": "Major City",
+    "lat": 45.523064,
+    "lon": -122.676483
+  },
+  {
+    "name": "Harrisburg",
+    "state": "Pennsylvania",
+    "abbr": "PA",
+    "type": "State Capital",
+    "lat": 40.2732,
+    "lon": -76.8867
+  },
+  {
+    "name": "Philadelphia",
+    "state": "Pennsylvania",
+    "abbr": "PA",
+    "type": "Major City",
+    "lat": 39.952584,
+    "lon": -75.165222
+  },
+  {
+    "name": "Providence",
+    "state": "Rhode Island",
+    "abbr": "RI",
+    "type": "State Capital",
+    "lat": 41.824,
+    "lon": -71.4128
+  },
+  {
+    "name": "Columbia",
+    "state": "South Carolina",
+    "abbr": "SC",
+    "type": "State Capital",
+    "lat": 34.0007,
+    "lon": -81.0348
+  },
+  {
+    "name": "Charleston",
+    "state": "South Carolina",
+    "abbr": "SC",
+    "type": "Major City",
+    "lat": 32.776475,
+    "lon": -79.931051
+  },
+  {
+    "name": "Pierre",
+    "state": "South Dakota",
+    "abbr": "SD",
+    "type": "State Capital",
+    "lat": 44.3683,
+    "lon": -100.351
+  },
+  {
+    "name": "Sioux Falls",
+    "state": "South Dakota",
+    "abbr": "SD",
+    "type": "Major City",
+    "lat": 43.544596,
+    "lon": -96.731103
+  },
+  {
+    "name": "Nashville",
+    "state": "Tennessee",
+    "abbr": "TN",
+    "type": "State Capital",
+    "lat": 36.1627,
+    "lon": -86.7816
+  },
+  {
+    "name": "Memphis",
+    "state": "Tennessee",
+    "abbr": "TN",
+    "type": "Major City",
+    "lat": 35.149534,
+    "lon": -90.04898
+  },
+  {
+    "name": "Austin",
+    "state": "Texas",
+    "abbr": "TX",
+    "type": "State Capital",
+    "lat": 30.2672,
+    "lon": -97.7431
+  },
+  {
+    "name": "Houston",
+    "state": "Texas",
+    "abbr": "TX",
+    "type": "Major City",
+    "lat": 29.760427,
+    "lon": -95.369804
+  },
+  {
+    "name": "Dallas",
+    "state": "Texas",
+    "abbr": "TX",
+    "type": "Major City",
+    "lat": 32.776664,
+    "lon": -96.796988
+  },
+  {
+    "name": "Salt Lake City",
+    "state": "Utah",
+    "abbr": "UT",
+    "type": "State Capital",
+    "lat": 40.7608,
+    "lon": -111.891
+  },
+  {
+    "name": "Montpelier",
+    "state": "Vermont",
+    "abbr": "VT",
+    "type": "State Capital",
+    "lat": 44.2601,
+    "lon": -72.5754
+  },
+  {
+    "name": "Burlington",
+    "state": "Vermont",
+    "abbr": "VT",
+    "type": "Major City",
+    "lat": 44.475882,
+    "lon": -73.212074
+  },
+  {
+    "name": "Richmond",
+    "state": "Virginia",
+    "abbr": "VA",
+    "type": "State Capital",
+    "lat": 37.5407,
+    "lon": -77.436
+  },
+  {
+    "name": "Virginia Beach",
+    "state": "Virginia",
+    "abbr": "VA",
+    "type": "Major City",
+    "lat": 36.852926,
+    "lon": -75.977985
+  },
+  {
+    "name": "Olympia",
+    "state": "Washington",
+    "abbr": "WA",
+    "type": "State Capital",
+    "lat": 47.0379,
+    "lon": -122.9007
+  },
+  {
+    "name": "Seattle",
+    "state": "Washington",
+    "abbr": "WA",
+    "type": "Major City",
+    "lat": 47.606209,
+    "lon": -122.332071
+  },
+  {
+    "name": "Charleston",
+    "state": "West Virginia",
+    "abbr": "WV",
+    "type": "State Capital",
+    "lat": 38.3498,
+    "lon": -81.6326
+  },
+  {
+    "name": "Madison",
+    "state": "Wisconsin",
+    "abbr": "WI",
+    "type": "State Capital",
+    "lat": 43.0731,
+    "lon": -89.4012
+  },
+  {
+    "name": "Milwaukee",
+    "state": "Wisconsin",
+    "abbr": "WI",
+    "type": "Major City",
+    "lat": 43.038902,
+    "lon": -87.906474
+  },
+  {
+    "name": "Cheyenne",
+    "state": "Wyoming",
+    "abbr": "WY",
+    "type": "State Capital",
+    "lat": 41.14,
+    "lon": -104.8202
+  },
+  {
+    "name": "Casper",
+    "state": "Wyoming",
+    "abbr": "WY",
+    "type": "Major City",
+    "lat": 42.866632,
+    "lon": -106.313081
+  },
+  {
+    "name": "Washington",
+    "state": "District of Columbia",
+    "abbr": "DC",
+    "type": "State Capital",
+    "lat": 38.9072,
+    "lon": -77.0369
+  }
+]

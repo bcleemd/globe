@@ -1,0 +1,22 @@
+{
+  "version": "2026-05-04-search-view-v19",
+  "precache": [
+    { "url": "./", "size": 5016 },
+    { "url": "index.html", "size": 5016 },
+    { "url": "cache-manifest.json", "size": 934 },
+    { "url": "css/style.css", "size": 8115 },
+    { "url": "js/main.js", "size": 13623 },
+    { "url": "js/layers.js", "size": 24332 },
+    { "url": "js/data-loader.js", "size": 4828 },
+    { "url": "js/tooltip.js", "size": 665 },
+    { "url": "js/tts.js", "size": 2842 },
+    { "url": "vendor/globe.gl.min.js", "size": 1796264 },
+    { "url": "assets/earth-blue-marble.jpg", "size": 1461877 },
+    { "url": "assets/earth-topology.png", "size": 378243 },
+    { "url": "assets/night-sky.png", "size": 904154 },
+    { "url": "data/countries.geojson", "size": 14643643 },
+    { "url": "data/us-states.geojson", "size": 89263 },
+    { "url": "data/world-cities.json", "size": 22831 },
+    { "url": "data/us-states-data.json", "size": 14943 }
+  ]
+}

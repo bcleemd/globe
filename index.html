@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>World Globe — Interactive 3D Map</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+
+  <!-- ── Globe viewport ───────────────────────────────────────────────────── -->
+  <div id="globe-container"></div>
+
+  <!-- ── Header controls ──────────────────────────────────────────────────── -->
+  <header id="header">
+    <h1>🌐 World <span>Globe</span></h1>
+    <div class="header-tools">
+      <div class="controls">
+        <button class="btn" id="toggle-countries">🗺 Countries</button>
+        <button class="btn" id="toggle-us-states">🗽 US States</button>
+        <button class="btn" id="toggle-cities">📍 Capitals & Cities</button>
+        <button class="btn" id="toggle-labels">🏷 Labels</button>
+        <button class="btn" id="toggle-tts">🔊 TTS</button>
+        <button class="btn reset" id="btn-reset">⟳ South Korea</button>
+        <button class="btn reset" id="btn-usa">USA</button>
+        <button class="btn reset" id="btn-europe">Europe</button>
+      </div>
+      <form class="search-row" id="search-form">
+        <input id="place-search" list="place-search-options" type="search" placeholder="Search place" autocomplete="off" />
+        <datalist id="place-search-options"></datalist>
+        <button class="btn search" id="btn-search" type="submit">Search</button>
+      </form>
+    </div>
+  </header>
+
+  <!-- ── Tooltip ───────────────────────────────────────────────────────────── -->
+  <div id="tooltip"></div>
+
+  <!-- ── Legend ────────────────────────────────────────────────────────────── -->
+  <aside id="legend">
+    <div class="leg-row"><span class="dot" style="background:#ff3344"></span> Capital</div>
+    <div class="leg-row"><span class="dot" style="background:#1e90ff"></span> Major City</div>
+  </aside>
+
+  <!-- ── Footer hint ───────────────────────────────────────────────────────── -->
+  <footer id="footer">
+    Drag to rotate &nbsp;·&nbsp; Scroll to zoom &nbsp;·&nbsp; Click to hear
+  </footer>
+
+  <!-- ── Loading overlay ──────────────────────────────────────────────────── -->
+  <div id="loader">
+    <div class="loader-inner">
+      <div class="loader-globe">🌐</div>
+      <h2 class="loader-title">World Globe</h2>
+      <p id="loader-step" class="loader-step">Initializing…</p>
+      <div class="loader-bar-track">
+        <div id="loader-bar-fill" class="loader-bar-fill"></div>
+      </div>
+      <span id="loader-pct" class="loader-pct">0%</span>
+    </div>
+  </div>
+
+  <!-- ── Error ─────────────────────────────────────────────────────────────── -->
+  <div id="error-msg">
+    ⚠️ Failed to load data.<br/>
+    Please serve this page via a local web server.<br/>
+    <code>python3 -m http.server 8080</code>
+  </div>
+
+  <!-- ── globe.gl (로컬, CDN 불필요) ──────────────────────────────────────── -->
+  <script src="vendor/globe.gl.min.js"></script>
+
+  <!-- ── Offline/local cache ──────────────────────────────────────────────── -->
+  <script>
+    if ('serviceWorker' in navigator && window.isSecureContext) {
+      const hadServiceWorker = Boolean(navigator.serviceWorker.controller);
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (!hadServiceWorker || sessionStorage.getItem('pj-globe-sw-reloaded')) return;
+        sessionStorage.setItem('pj-globe-sw-reloaded', '1');
+        window.location.reload();
+      });
+
+      window.addEventListener('load', () => {
+        navigator.serviceWorker
+          .register('service-worker.js')
+          .catch(err => console.warn('Service Worker registration failed:', err));
+      });
+    }
+  </script>
+
+  <!-- ── App modules ───────────────────────────────────────────────────────── -->
+  <script type="module" src="js/main.js"></script>
+
+</body>
+</html>
