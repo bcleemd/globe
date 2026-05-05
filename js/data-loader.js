@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'pj-globe-';
-const FALLBACK_CACHE_VERSION = '2026-05-04-search-view-v19';
+const FALLBACK_CACHE_VERSION = '2026-05-05-drag-settle-v23';
 
 const DATA_FILES = [
   {

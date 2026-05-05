@@ -29,6 +29,24 @@ const CAPITAL_POINT_COLOR = '#ff3344';
 const MAJOR_CITY_POINT_COLOR = '#1e90ff';
 const CAPITAL_HIT_RADIUS_PX = 13;
 const MAJOR_CITY_HIT_RADIUS_PX = 12;
+const TAP_MAX_DISTANCE_PX = 10;
+const TAP_MAX_DURATION_MS = 650;
+const CLICK_MAX_DISTANCE_PX = 8;
+const DRAG_START_DISTANCE_PX = 8;
+const HOVER_RESUME_AFTER_DRAG_MS = 90;
+
+export function detectInputEnvironment() {
+  const canHoverFine = window.matchMedia?.('(hover: hover) and (pointer: fine)').matches ?? false;
+  const coarsePointer = window.matchMedia?.('(pointer: coarse)').matches ?? false;
+  const touchPoints = Number(navigator.maxTouchPoints || 0);
+  const mobile = !canHoverFine && (coarsePointer || touchPoints > 0);
+  return {
+    mode: mobile ? 'mobile' : 'desktop',
+    canHoverFine,
+    coarsePointer,
+    touchPoints,
+  };
+}
 
 let mouseX = 0, mouseY = 0;
 let mouseMoved = false;   // 실제 마우스 이동 전까지 툴팁 차단 (초기 false-hover 방지)
@@ -46,13 +64,20 @@ document.addEventListener('click', updatePointerPosition, true);
 
 // ── Polygon layer (countries + US states merged) ─────────────────────────────
 export function setupPolygonLayer(globe, polygonFeatures) {
-  let hovered = null;
+  const inputEnvironment = detectInputEnvironment();
+  const mobileInput = inputEnvironment.mode === 'mobile';
+  let highlighted = null;
   let activeFeatures = sanitizePolygonFeatures(polygonFeatures);
   let hitTester = createFeatureHitTester(activeFeatures);
   let borderPaths = COUNTRY_BORDER_PATHS_ENABLED ? createCountryBorderPaths(activeFeatures) : [];
+  let tapStart = null;
+  let lastDesktopPointerUpWasClick = false;
+  let hoverFrame = 0;
+  let dragHoverResumeTimer = 0;
+  let isDraggingGlobe = false;
 
   const capColor = f => {
-    if (f === hovered) return f._usState ? US_STATE_HOVER_FILL : COUNTRY_HOVER_FILL;
+    if (f === highlighted) return f._usState ? US_STATE_HOVER_FILL : COUNTRY_HOVER_FILL;
     return f._usState ? US_STATE_BASE_FILL : COUNTRY_BASE_FILL;
   };
 
@@ -89,22 +114,51 @@ export function setupPolygonLayer(globe, polygonFeatures) {
 
   const pointerTarget = getPolygonPointerTarget(globe);
   pointerTarget.addEventListener('pointermove', handlePointerMove, { passive: true });
-  pointerTarget.addEventListener('pointerdown', updatePointerPosition, { passive: true });
+  pointerTarget.addEventListener('pointerdown', handlePointerDown, { passive: true });
+  pointerTarget.addEventListener('pointerup', handlePointerUp, { passive: true });
+  pointerTarget.addEventListener('pointercancel', clearTapStart, { passive: true });
   pointerTarget.addEventListener('pointerleave', clearHover, { passive: true });
   pointerTarget.addEventListener('click', handleClick);
 
   function handlePointerMove(event) {
     updatePointerPosition(event);
-
-    const point = getPointAtPointer(globe);
-    if (point) {
-      showPointTooltip(point);
-      setHovered(null);
+    if (mobileInput) return;
+    updateDragState(event);
+    if (isDraggingGlobe) {
+      cancelHoverFrame();
+      setHighlighted(null);
+      tooltip.hide();
       return;
     }
 
-    const feature = getFeatureAtPointer(globe, hitTester, hovered);
-    setHovered(feature);
+    scheduleHoverUpdate();
+  }
+
+  function scheduleHoverUpdate() {
+    if (hoverFrame) return;
+    hoverFrame = window.requestAnimationFrame(() => {
+      hoverFrame = 0;
+      runHoverUpdate();
+    });
+  }
+
+  function cancelHoverFrame() {
+    if (!hoverFrame) return;
+    window.cancelAnimationFrame(hoverFrame);
+    hoverFrame = 0;
+  }
+
+  function runHoverUpdate() {
+    if (mobileInput || isDraggingGlobe) return;
+    const point = getPointAtPointer(globe);
+    if (point) {
+      showPointTooltip(point);
+      setHighlighted(null);
+      return;
+    }
+
+    const feature = getFeatureAtPointer(globe, hitTester, highlighted);
+    setHighlighted(feature);
 
     if (feature && mouseMoved) {
       tooltip.show(mouseX, mouseY, renderPolygonTooltip(feature));
@@ -113,8 +167,100 @@ export function setupPolygonLayer(globe, polygonFeatures) {
     }
   }
 
-  function handleClick(event) {
+  function updateDragState(event) {
+    if (!tapStart || tapStart.pointerId !== event.pointerId || isDraggingGlobe) return;
+    const distance = Math.hypot(event.clientX - tapStart.x, event.clientY - tapStart.y);
+    if (distance <= DRAG_START_DISTANCE_PX) return;
+    isDraggingGlobe = true;
+    lastDesktopPointerUpWasClick = false;
+  }
+
+  function handlePointerDown(event) {
     updatePointerPosition(event);
+    if (event.button > 0) return;
+    window.clearTimeout(dragHoverResumeTimer);
+    isDraggingGlobe = false;
+    lastDesktopPointerUpWasClick = false;
+    tapStart = {
+      x: event.clientX,
+      y: event.clientY,
+      at: event.timeStamp || performance.now(),
+      pointerId: event.pointerId,
+    };
+  }
+
+  function handlePointerUp(event) {
+    updatePointerPosition(event);
+    const tapGesture = isTapGesture(event);
+    if (!mobileInput) {
+      lastDesktopPointerUpWasClick = tapGesture && !isDraggingGlobe;
+      tapStart = null;
+      if (isDraggingGlobe) {
+        dragHoverResumeTimer = window.setTimeout(() => {
+          isDraggingGlobe = false;
+          scheduleHoverUpdate();
+        }, HOVER_RESUME_AFTER_DRAG_MS);
+      } else {
+        isDraggingGlobe = false;
+      }
+      return;
+    }
+
+    if (!tapGesture) {
+      tapStart = null;
+      return;
+    }
+
+    tapStart = null;
+    handleTapSelection();
+  }
+
+  function clearTapStart() {
+    tapStart = null;
+    if (!mobileInput) {
+      isDraggingGlobe = false;
+      lastDesktopPointerUpWasClick = false;
+    }
+  }
+
+  function isTapGesture(event) {
+    if (!tapStart) return false;
+    if (tapStart.pointerId !== event.pointerId) return false;
+
+    const distance = Math.hypot(event.clientX - tapStart.x, event.clientY - tapStart.y);
+    const duration = (event.timeStamp || performance.now()) - tapStart.at;
+    const maxDistance = mobileInput ? TAP_MAX_DISTANCE_PX : CLICK_MAX_DISTANCE_PX;
+    const durationOk = mobileInput ? duration <= TAP_MAX_DURATION_MS : true;
+    return distance <= maxDistance && durationOk;
+  }
+
+  function handleTapSelection() {
+    const point = getPointAtPointer(globe);
+    if (point) {
+      setHighlighted(null);
+      showPointTooltip(point, { fixed: true });
+      tts.speak(point.speech);
+      return;
+    }
+
+    const feature = getFeatureAtPointer(globe, hitTester, highlighted);
+    setHighlighted(feature);
+
+    if (!feature) {
+      tooltip.hide();
+      return;
+    }
+
+    tooltip.showPanel(renderPolygonTooltip(feature));
+    tts.speak(getFeatureName(feature));
+  }
+
+  function handleClick(event) {
+    if (mobileInput) return;
+    updatePointerPosition(event);
+    if (!lastDesktopPointerUpWasClick) return;
+    lastDesktopPointerUpWasClick = false;
+
     const point = getPointAtPointer(globe);
     if (point) {
       tts.speak(point.speech);
@@ -127,13 +273,18 @@ export function setupPolygonLayer(globe, polygonFeatures) {
   }
 
   function clearHover() {
-    setHovered(null);
-    tooltip.hide();
+    if (!mobileInput) {
+      cancelHoverFrame();
+      window.clearTimeout(dragHoverResumeTimer);
+      isDraggingGlobe = false;
+      setHighlighted(null);
+      tooltip.hide();
+    }
   }
 
-  function setHovered(feature) {
-    if (feature === hovered) return;
-    hovered = feature;
+  function setHighlighted(feature) {
+    if (feature === highlighted) return;
+    highlighted = feature;
     globe
       .polygonCapColor(capColor)
       .polygonAltitude(polygonAltitude);
@@ -146,7 +297,10 @@ export function setupPolygonLayer(globe, polygonFeatures) {
       borderPaths = COUNTRY_BORDER_PATHS_ENABLED ? createCountryBorderPaths(activeFeatures) : [];
       globe.polygonsData(activeFeatures);
       globe.pathsData(borderPaths);
-      if (hovered && !activeFeatures.includes(hovered)) clearHover();
+      if (highlighted && !activeFeatures.includes(highlighted)) {
+        setHighlighted(null);
+        tooltip.hide();
+      }
     },
   };
 }
@@ -722,15 +876,20 @@ function markerIcon(color) {
   return '🔵';
 }
 
-function showPointTooltip(point) {
+function showPointTooltip(point, options = {}) {
   if (!point || !mouseMoved) {
     tooltip.hide();
     return;
   }
 
-  tooltip.show(mouseX, mouseY,
-    `<div class="tt-title">${markerIcon(point.color)} ${point.label}</div>
-     <div class="tt-sub">${point.sub}</div>`);
+  const html = `<div class="tt-title">${markerIcon(point.color)} ${point.label}</div>
+     <div class="tt-sub">${point.sub}</div>`;
+
+  if (options.fixed) {
+    tooltip.showPanel(html);
+  } else {
+    tooltip.show(mouseX, mouseY, html);
+  }
 }
 
 function createCityDotElement(point) {

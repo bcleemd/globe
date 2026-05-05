@@ -1,11 +1,20 @@
 // Globe global is injected by the local vendor script in index.html
 import { loadAll } from './data-loader.js';
-import { sanitizePolygonFeatures, setPointHitTestingEnabled, setupPolygonLayer, setupPointLayer } from './layers.js';
+import {
+  detectInputEnvironment,
+  sanitizePolygonFeatures,
+  setPointHitTestingEnabled,
+  setupPolygonLayer,
+  setupPointLayer,
+} from './layers.js';
 import { tts } from './tts.js';
 
 const CITY_LAYERS_ENABLED = true;
 const MIN_ZOOM_SURFACE_CLEARANCE = 20;
 const VIEW_ANIMATION_MS = 1000;
+const CONTROL_DAMPING_FACTOR = 0.08;
+const CONTROL_DRAG_END_DAMPING_FACTOR = 0.22;
+const CONTROL_DRAG_SETTLE_MAX_MS = 2000;
 const VIEW_TARGETS = {
   southKorea: { lat: 36.5, lng: 127.8, altitude: 1.35 },
   usa       : { lat: 39.5, lng: -98.35, altitude: 2.05 },
@@ -14,6 +23,13 @@ const VIEW_TARGETS = {
 
 // ── Globe init ────────────────────────────────────────────────────────────────
 const container = document.getElementById('globe-container');
+const inputEnvironment = detectInputEnvironment();
+document.body.classList.toggle('mobile-input', inputEnvironment.mode === 'mobile');
+document.body.dataset.inputMode = inputEnvironment.mode;
+const footer = document.getElementById('footer');
+if (footer && inputEnvironment.mode === 'mobile') {
+  footer.textContent = 'Drag to rotate · Pinch to zoom · Tap to select and hear';
+}
 
 // eslint-disable-next-line no-undef
 const globe = Globe({ animateIn: false })(container)
@@ -35,14 +51,42 @@ const ctrl = globe.controls();
 const globeRadius = typeof globe.getGlobeRadius === 'function' ? globe.getGlobeRadius() : 100;
 ctrl.autoRotate    = false;   // 자동 회전 비활성화
 ctrl.enableDamping = true;
-ctrl.dampingFactor = 0.08;
+ctrl.dampingFactor = CONTROL_DAMPING_FACTOR;
 ctrl.minDistance   = globeRadius + MIN_ZOOM_SURFACE_CLEARANCE;
 ctrl.maxDistance   = 700;
+installDragSettleGuard(ctrl);
 
 // ── Responsive ────────────────────────────────────────────────────────────────
 window.addEventListener('resize', () => {
   globe.width(window.innerWidth).height(window.innerHeight);
 });
+
+function installDragSettleGuard(ctrl) {
+  if (!ctrl || typeof ctrl.addEventListener !== 'function') return;
+
+  let settleTimer = 0;
+  const restoreNormalDamping = () => {
+    ctrl.enableDamping = true;
+    ctrl.dampingFactor = CONTROL_DAMPING_FACTOR;
+  };
+
+  ctrl.addEventListener('start', () => {
+    window.clearTimeout(settleTimer);
+    restoreNormalDamping();
+  });
+
+  ctrl.addEventListener('end', () => {
+    window.clearTimeout(settleTimer);
+    ctrl.enableDamping = true;
+    ctrl.dampingFactor = CONTROL_DRAG_END_DAMPING_FACTOR;
+
+    settleTimer = window.setTimeout(() => {
+      ctrl.enableDamping = false;
+      if (typeof ctrl.update === 'function') ctrl.update();
+      restoreNormalDamping();
+    }, CONTROL_DRAG_SETTLE_MAX_MS);
+  });
+}
 
 // ── Boot ──────────────────────────────────────────────────────────────────────
 async function init() {

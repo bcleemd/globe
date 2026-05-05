@@ -102,11 +102,11 @@ PJ_Globe/
 ```
 Globe Instance
 ├── Layer 1: Globe Texture (지구 표면)
-├── Layer 2: Country Polygons       ← hover → 영역 fill + 툴팁 / click → TTS (국가명)
-├── Layer 3: US State Polygons      ← hover → state 영역 fill + 툴팁 / click → TTS (주명)
-├── Layer 4: World Capitals         ← hover → 툴팁 / click → TTS ("X in Y")
-├── Layer 5: Major World Cities     ← hover → 툴팁 / click → TTS ("X in Y")
-├── Layer 6: US State Capitals/Cities ← hover → 툴팁 / click → TTS ("X in State")
+├── Layer 2: Country Polygons       ← desktop hover → fill/tooltip, desktop click → TTS, mobile tap → selected fill/tooltip/TTS
+├── Layer 3: US State Polygons      ← desktop hover → fill/tooltip, desktop click → TTS, mobile tap → selected fill/tooltip/TTS
+├── Layer 4: World Capitals         ← desktop hover → tooltip, desktop click → TTS, mobile tap → tooltip/TTS
+├── Layer 5: Major World Cities     ← desktop hover → tooltip, desktop click → TTS, mobile tap → tooltip/TTS
+├── Layer 6: US State Capitals/Cities ← desktop hover → tooltip, desktop click → TTS, mobile tap → tooltip/TTS
 └── Layer 7: City Labels            ← 비활성화 (상시 라벨 표시 없음)
 ```
 
@@ -114,8 +114,8 @@ Globe Instance
 
 ## 6. TTS 발화 텍스트 템플릿
 
-> **트리거: 마우스 클릭 (이전: hover)**
-> hover는 툴팁 표시 전용. 음성은 클릭 시에만 발화.
+> **트리거: desktop click / mobile tap (이전: hover)**
+> desktop hover는 툴팁/색칠 표시 전용. 모바일은 hover가 없으므로 tap으로 선택 highlight, 툴팁, 음성 발화를 함께 실행한다.
 
 | 대상 | 클릭 시 발화 텍스트 |
 |------|------------|
@@ -163,6 +163,10 @@ Globe Instance
 - [x] Phase 7: 로딩 UI (프로그레스바 + 단계별 메시지)
 - [x] Phase 8: UX 개선 (TTS 클릭 전환, 자동회전 제거, 노란색 버그 수정)
 - [x] Phase 9: 첫 브라우저 실행 시간 단축 (로컬 번들 + Service Worker 캐시)
+- [x] Phase 10: 모바일 입력환경 자동 감지 + tap 기반 선택 highlight
+- [x] Phase 11: Desktop drag/click 분리로 회전 중 TTS 오발화 방지
+- [x] Phase 12: 성능 개선 Phase A (hover hit-test throttle + drag 중 hover 중지)
+- [x] Phase 13: Drag 종료 후 2초 이내 관성 감속 완료
 
 ---
 
@@ -376,6 +380,94 @@ Globe Instance
 - 검색은 exact match, prefix match, contains match 순서로 해석한다.
 - 헤더 버튼 영역은 flex-wrap으로 배치하고, 검색창은 버튼 줄 아래 별도 row에 둔다. 화면 폭이 좁으면 버튼들이 자연스럽게 두 줄 이상으로 접힌다.
 
+### 변경 11 — 모바일 입력환경 자동 감지와 tap 기반 선택 highlight
+
+| 항목 | Desktop | Mobile / Touch |
+|------|---------|----------------|
+| 환경 감지 | `(hover: hover) and (pointer: fine)`이면 desktop | fine hover가 없고 coarse pointer 또는 touch point가 있으면 mobile |
+| 국가/주 색칠 | hover 중인 국가/주만 임시 highlight | tap한 국가/주를 selected 상태로 유지 |
+| 국가/주 툴팁 | 마우스 좌표 옆 floating tooltip | 화면 하단 fixed info panel |
+| 국가/주 TTS | click 시 즉시 발화 | tap 선택 시 즉시 발화 |
+| 도시 툴팁 | hover 시 마우스 좌표 옆 표시 | tap 시 화면 하단 fixed info panel |
+| 도시 TTS | click 시 즉시 발화 | tap 시 즉시 발화 |
+| 빈 지구본 영역 | hover가 벗어나면 highlight 해제 | 빈 영역 tap 시 selected highlight와 panel 해제 |
+| 지구본 회전 | drag와 hover/click 공존 | drag/pinch와 tap을 분리해 오선택 방지 |
+| 하단 힌트 | `Drag to rotate · Scroll to zoom · Click to hear` | `Drag to rotate · Pinch to zoom · Tap to select and hear` |
+
+- **수정 파일**: `js/layers.js`, `js/main.js`, `js/tooltip.js`, `css/style.css`, `service-worker.js`, `cache-manifest.json`, `js/data-loader.js`
+- `detectInputEnvironment()`가 브라우저 media query와 `navigator.maxTouchPoints`를 사용해 실행 환경을 자동 판별한다.
+- 판별 결과는 `document.body.dataset.inputMode`와 `body.mobile-input`에 반영한다.
+- Desktop 기준은 `hover: hover` + `pointer: fine`이다. 이 경우 기존 hover 기반 polygon fill, hover tooltip, click TTS를 유지한다.
+- Mobile 기준은 fine hover가 없고 `pointer: coarse` 또는 `maxTouchPoints > 0`인 환경이다. 이 경우 pointermove hover 처리는 사용하지 않고, tap 확정 시에만 hit-test를 실행한다.
+- Tap 판정은 `pointerdown`과 `pointerup` 사이의 이동 거리가 `10px` 이하이고 시간이 `650ms` 이하일 때만 통과한다.
+- Tap 판정을 통과하지 못한 제스처는 지구본 회전/이동 조작으로 간주하고, 국가/주 선택이나 TTS를 실행하지 않는다.
+- 모바일에서 국가/주를 tap하면 해당 feature가 `highlighted` 상태가 되고, desktop hover fill과 같은 색상 규칙을 사용해 선택 영역을 칠한다.
+- 모바일에서 다른 국가/주를 tap하면 selected highlight가 새 feature로 이동한다.
+- 모바일에서 바다 또는 hit-test 실패 영역을 tap하면 `highlighted = null`, tooltip panel 숨김, polygon fill highlight 해제가 실행된다.
+- 모바일에서 도시 점을 tap하면 polygon보다 도시 hit-test가 우선되며, polygon highlight는 해제하고 도시 tooltip panel과 TTS만 실행한다.
+- 모바일 tooltip은 손가락에 가리지 않도록 커서 위치가 아니라 화면 하단 fixed panel(`#tooltip.mobile-panel`)로 표시한다.
+- TTS는 브라우저 사용자 제스처 정책을 피하기 위해 tap이 확정된 `pointerup` 콜백 안에서 즉시 `tts.speak()`를 호출한다.
+- `click` 이벤트는 모바일에서 별도로 TTS를 다시 실행하지 않도록 무시한다. Desktop click 동작은 기존대로 유지한다.
+- Service Worker 캐시가 이전 `layers.js`/`main.js`/`tooltip.js`를 계속 쓰지 않도록 cache version을 함께 증가한다.
+
+### 변경 12 — Desktop drag와 click 분리
+
+| 항목 | 문제 | 수정 |
+|------|------|------|
+| 지구본 회전 drag | 브라우저가 drag 종료 후 `click` 이벤트도 발생시켜 drag 시작/종료 위치의 국가/도시 TTS가 실행됨 | `pointerdown`/`pointerup` 좌표 차이를 검사해 작은 이동만 click으로 인정 |
+| Desktop TTS | `click` 이벤트만으로 발화 여부를 판단 | 직전 `pointerup`이 click gesture로 판정된 경우에만 TTS 실행 |
+| Drag gesture | 회전 조작이어도 click callback이 뒤따를 수 있음 | 이동거리 `8px` 초과 시 drag로 간주하고 다음 click TTS를 무시 |
+| Mobile tap | 기존 tap/drag 분리 유지 | 이동거리 `10px` 이하 + 시간 `650ms` 이하일 때만 tap selection 처리 |
+
+- **수정 파일**: `js/layers.js`, `service-worker.js`, `cache-manifest.json`, `js/data-loader.js`
+- Desktop에서는 `pointerdown`과 `pointerup` 사이 이동거리가 `8px` 이하일 때만 `lastDesktopPointerUpWasClick = true`로 기록한다.
+- Desktop `handleClick()`은 `lastDesktopPointerUpWasClick`이 true인 경우에만 도시/국가/주 TTS를 실행한다.
+- Drag로 판정된 뒤 발생하는 synthetic click은 `lastDesktopPointerUpWasClick = false` 상태이므로 무시한다.
+- Desktop click은 마우스를 오래 누른 뒤 놓아도 이동거리가 작으면 click으로 인정한다. 시간 제한은 모바일 tap에만 적용한다.
+- Mobile에서는 기존대로 `click` 이벤트를 무시하고, tap으로 판정된 `pointerup` 안에서만 선택 highlight와 TTS를 처리한다.
+- Service Worker 캐시가 이전 gesture 판정 로직을 계속 쓰지 않도록 cache version을 함께 증가한다.
+
+### 변경 13 — 성능 개선 Phase A
+
+| 항목 | 변경 전 | 변경 후 |
+|------|---------|---------|
+| Desktop hover hit-test | `pointermove` 이벤트마다 즉시 도시 hit-test + GeoJSON point-in-polygon 실행 | `requestAnimationFrame` 기준으로 프레임당 최대 1회만 실행 |
+| 마우스 이벤트 처리 | 마우스 이동 빈도만큼 tooltip/highlight 계산 가능 | 이벤트는 좌표만 갱신하고, 실제 계산은 rAF callback에서 병합 처리 |
+| 지구본 drag 중 hover | 회전 drag 중에도 hover hit-test가 실행될 수 있음 | drag 판정 후 hover frame 취소, hit-test 중지, tooltip/highlight 해제 |
+| drag 후 hover 재개 | pointer 이벤트 흐름에 따라 즉시 재계산 가능 | `pointerup` 후 90ms 뒤 hover 재개 |
+| tooltip DOM update | 같은 tooltip 내용도 `innerHTML` 재주입 가능 | 내용이 바뀔 때만 `innerHTML` 갱신, 위치만 이동 |
+| 모바일 tap | 기존 tap 기반 selection | 유지. 모바일은 원래 pointermove hover를 쓰지 않음 |
+
+- **수정 파일**: `js/layers.js`, `js/tooltip.js`, `service-worker.js`, `cache-manifest.json`, `js/data-loader.js`
+- `handlePointerMove()`는 desktop에서 즉시 hit-test를 실행하지 않고 `scheduleHoverUpdate()`만 호출한다.
+- `scheduleHoverUpdate()`는 `requestAnimationFrame`을 사용해 pending frame이 없을 때만 hover 계산을 예약한다.
+- 실제 도시/국가/주 hit-test는 `runHoverUpdate()`에서 실행한다. 따라서 많은 `pointermove` 이벤트가 들어와도 한 animation frame 안에서는 한 번만 계산된다.
+- `pointerdown` 이후 이동거리가 `8px`를 넘으면 globe drag로 판정한다.
+- drag 상태가 되면 pending hover frame을 취소하고, polygon highlight와 tooltip을 즉시 숨긴다.
+- drag 중에는 `getPointAtPointer()`와 `getFeatureAtPointer()`를 호출하지 않는다.
+- drag가 끝난 뒤에는 `90ms` 지연 후 hover 계산을 다시 허용한다. 이 지연은 OrbitControls가 마지막 관성/damping frame을 처리하는 동안 hover 계산이 경쟁하지 않게 하기 위한 값이다.
+- desktop click/TTS guard는 유지한다. drag로 판정된 gesture 뒤에 브라우저가 `click` 이벤트를 발생시켜도 `lastDesktopPointerUpWasClick = false`라서 TTS가 실행되지 않는다.
+- `Tooltip`은 `lastHtml`과 `lastMode`를 기억해 같은 내용의 floating tooltip 또는 mobile panel에 대해 불필요한 DOM 재작성 없이 위치만 갱신한다.
+- Service Worker 캐시가 이전 입력 처리 로직을 계속 쓰지 않도록 cache version을 함께 증가한다.
+
+### 변경 14 — Drag 종료 후 관성 감속 시간 제한
+
+| 항목 | 변경 전 | 변경 후 |
+|------|---------|---------|
+| 기본 damping | `dampingFactor = 0.08` 고정 | 평상시 `0.08`, drag 종료 후 `0.22`로 임시 증가 |
+| drag 후 감속 | OrbitControls damping에만 맡김 | drag 종료 후 최대 2초 안에 잔여 관성 차단 |
+| 조작 시작 | 이전 settle timer가 남을 수 있음 | 새 drag 시작 시 timer 해제 후 기본 damping 복구 |
+| 자동 회전 | 비활성화 유지 | 비활성화 유지 |
+
+- **수정 파일**: `js/main.js`, `service-worker.js`, `cache-manifest.json`, `js/data-loader.js`
+- `CONTROL_DAMPING_FACTOR = 0.08`은 평상시 조작감용 기본값이다.
+- `CONTROL_DRAG_END_DAMPING_FACTOR = 0.22`는 사용자가 drag를 끝낸 직후 감속을 빠르게 하기 위한 임시값이다.
+- `CONTROL_DRAG_SETTLE_MAX_MS = 2000`으로 drag 종료 후 최대 감속 시간을 2초로 제한한다.
+- OrbitControls의 `start` 이벤트가 발생하면 기존 settle timer를 지우고 기본 damping으로 복구한다.
+- OrbitControls의 `end` 이벤트가 발생하면 damping을 `0.22`로 높이고, 2초 뒤 `enableDamping = false` 상태로 `ctrl.update()`를 한 번 호출해 남은 관성을 끊은 뒤 기본 damping으로 복구한다.
+- 이 처리는 자동 회전을 켜지 않으며, view preset 이동이나 검색 이동의 `pointOfView()` 동작과 별도로 OrbitControls drag 감속에만 적용된다.
+- Service Worker 캐시가 이전 `main.js`를 계속 쓰지 않도록 cache version을 함께 증가한다.
+
 ---
 
 ## 8-2. 첫 브라우저 실행 시간 단축 상세 스펙 (Phase 9)
@@ -462,6 +554,12 @@ Globe Instance
 | 낮은 zoom에서 레이블 과밀 | zoom level threshold로 조건부 표시 |
 | TTS debounce | `setTimeout` 지연 금지. 즉시 발화 + 300ms 반복 클릭 차단 |
 | Web Speech API 사용자 제스처 차단 | 첫 `pointerdown` / `keydown`에서 TTS unlock 후 click 콜백에서 즉시 `speechSynthesis.speak()` 호출 |
+| 모바일 hover 부재 | 자동 입력환경 감지 후 tap 기반 selected highlight + 하단 tooltip panel 사용 |
+| 모바일 drag/tap 충돌 | `pointerdown`/`pointerup` 이동거리 10px, 시간 650ms 이하일 때만 tap으로 처리 |
+| Desktop drag/click 충돌 | `pointerdown`/`pointerup` 이동거리 8px 이하일 때만 click TTS 허용 |
+| Desktop hover 비용 | `pointermove`에서는 좌표만 저장하고 rAF 기준 프레임당 최대 1회만 hit-test 실행 |
+| Drag 중 hit-test 비용 | globe drag 판정 후 hover frame 취소, tooltip/highlight 해제, `pointerup` 후 90ms 뒤 hover 재개 |
+| Drag 후 감속이 길게 지속 | OrbitControls `end` 이후 damping을 임시로 높이고 2초 뒤 잔여 관성 차단 |
 | CORS (로컬 파일) | `python -m http.server` 또는 Live Server로 서빙 |
 | 폴리곤 노란색 누적 | `polygonSideColor` 투명화 + US 주 fill 제거로 해결 |
 | 미국 밖에서 특정 US state tooltip 표시 | `globe.toGlobeCoords()` + GeoJSON point-in-polygon 검증으로 실제 state 내부 hover만 허용 |

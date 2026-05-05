@@ -186,6 +186,20 @@ html, body {
   pointer-events: none;
   max-width: 220px;
 }
+
+#tooltip.mobile-panel {
+  left: max(12px, env(safe-area-inset-left));
+  right: max(12px, env(safe-area-inset-right));
+  bottom: calc(34px + env(safe-area-inset-bottom));
+  top: auto;
+  max-width: none;
+  width: auto;
+  padding: 10px 14px;
+}
+
+body.mobile-input #footer {
+  letter-spacing: 0.02em;
+}
 .tt-title {
   font-size: 0.92rem;
   font-weight: 700;
