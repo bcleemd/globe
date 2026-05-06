@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'pj-globe-';
-const FALLBACK_CACHE_VERSION = '2026-05-06-webgl-direct-v33';
+const FALLBACK_CACHE_VERSION = '2026-05-06-mobile-city-markers-v34';
 const CACHE_READ_TIMEOUT_MS = 700;
 
 const DATA_FILES = {

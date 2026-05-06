@@ -1,13 +1,13 @@
 {
-  "version": "2026-05-06-webgl-direct-v33",
+  "version": "2026-05-06-mobile-city-markers-v34",
   "precache": [
     { "url": "./", "size": 5210 },
     { "url": "index.html", "size": 5210 },
-    { "url": "cache-manifest.json", "size": 827 },
+    { "url": "cache-manifest.json", "size": 834 },
     { "url": "css/style.css", "size": 8572 },
-    { "url": "js/main.js", "size": 22368 },
+    { "url": "js/main.js", "size": 22796 },
     { "url": "js/layers.js", "size": 29462 },
-    { "url": "js/data-loader.js", "size": 6590 },
+    { "url": "js/data-loader.js", "size": 6597 },
     { "url": "js/tooltip.js", "size": 1369 },
     { "url": "js/tts.js", "size": 2842 },
     { "url": "vendor/globe.gl.min.js", "size": 1796264 },

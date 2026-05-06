@@ -81,7 +81,7 @@ function detectPerformanceProfile(inputEnvironment) {
 
 모든 프로필은 초기 진입 시 고해상도 지구 텍스처 대신 `assets/earth-blue-marble-low.jpg`를 먼저 사용한다.
 
-모든 프로필은 지구본 drag 시작 시 renderer pixel ratio를 최대 `1`로 낮추고, drag 종료 후 450ms 뒤 원래 프로필 값으로 복구한다.
+모든 프로필은 지구본 drag 시작 시 renderer pixel ratio를 최대 `1`로 낮추고, drag 종료 후 450ms 뒤 원래 렌더러 품질 값으로 복구한다.
 
 ### Pixel Ratio
 
@@ -94,12 +94,14 @@ const PERFORMANCE_PIXEL_RATIO = {
 ```
 
 실제 적용값은 `window.devicePixelRatio`와 위 한도 중 더 낮은 값이다.
+모바일 입력 환경은 성능 프로필은 `low`로 유지하지만, 점/선 가시성을 위해 renderer pixel ratio 한도는 `high`와 동일하게 `2`를 사용한다.
 
-| Profile | 기본 pixel ratio 한도 | Drag 중 한도 |
+| 조건 | 기본 pixel ratio 한도 | Drag 중 한도 |
 |---|---:|---:|
-| `high` | 2 | 1 |
-| `medium` | 1.5 | 1 |
-| `low` | 1 | 1 |
+| `high` desktop | 2 | 1 |
+| `mobile` input | 2 | 1 |
+| `medium` desktop | 1.5 | 1 |
+| `low` non-mobile / Save-Data | 1 | 1 |
 
 ### 텍스처와 시각 효과
 
@@ -119,26 +121,27 @@ const PERFORMANCE_PIXEL_RATIO = {
 
 ## 도시 마커 LOD
 
-`getCityLayerConfig()`는 성능 프로필에 따라 도시 마커 밀도와 DOM marker 사용 여부를 결정한다.
+`getCityLayerConfig()`는 성능 프로필과 입력 환경에 따라 도시 마커 밀도와 DOM marker 사용 여부를 결정한다.
 
 ```js
-function getCityLayerConfig(profile) {
-  const high = profile === 'high';
+function getCityLayerConfig(profile, inputEnvironment) {
+  const fullCityMarkers = profile === 'high' || inputEnvironment.mode === 'mobile';
   return {
-    cityDetail: high ? 'all' : 'capitals',
-    htmlMarkers: high,
-    pointResolution: high ? 12 : 7,
+    cityDetail: fullCityMarkers ? 'all' : 'capitals',
+    htmlMarkers: fullCityMarkers,
+    pointResolution: fullCityMarkers ? 12 : 7,
   };
 }
 ```
 
-| Profile | 도시 데이터 | CSS2D DOM dot | WebGL point resolution |
+| 조건 | 도시 데이터 | CSS2D DOM dot | WebGL point resolution |
 |---|---|---|---:|
-| `high` | 수도 + 주요 도시 전체 | on | 12 |
-| `medium` | 수도/주도만 | off | 7 |
-| `low` | 수도/주도만 | off | 7 |
+| `high` desktop | 수도 + 주요 도시 전체 | on | 12 |
+| `mobile` input | 수도 + 주요 도시 전체 | on | 12 |
+| `medium` desktop | 수도/주도만 | off | 7 |
+| `low` non-mobile / Save-Data | 수도/주도만 | off | 7 |
 
-즉 `medium`과 `low`에서는 DOM 동기화 비용을 줄이기 위해 `htmlElementsData()`에 도시 점을 넣지 않고 WebGL point만 사용한다.
+모바일은 성능 프로필 자체는 `low`로 분류되지만, 도시 가시성을 위해 도시 마커는 이전 해상도와 동일하게 전체 도시 + CSS2D dot + WebGL point resolution 12를 사용한다.
 
 ## 상세 국가 데이터 업그레이드
 

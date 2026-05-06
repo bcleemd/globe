@@ -535,7 +535,7 @@ Globe Instance
 - `loadDetailedCountries()`는 상세 국가 데이터를 별도 API로 제공하며, high profile desktop에서만 `requestIdleCallback()` 이후 실행한다.
 - 상세 국가 데이터가 준비되면 `polygonLayer.setFeatures()`로 국가 polygon만 교체하고, 검색 인덱스도 상세 국가 중심점 기준으로 갱신한다.
 - 모바일 또는 낮은 성능 profile에서는 상세 국가 데이터 자동 업그레이드를 생략해 첫 실행 후에도 CPU/네트워크 부담을 줄인다.
-- Service Worker cache version은 `2026-05-06-webgl-direct-v33`이다.
+- Service Worker cache version은 `2026-05-06-mobile-city-markers-v34`이다.
 
 ---
 
@@ -629,8 +629,8 @@ Globe Instance
 | 시작 텍스처 | `assets/earth-blue-marble-low.jpg` 추가, 초기 `globeImageUrl()`은 1024x512 JPEG 사용 | 기존 4096x2048 텍스처 대비 초기 이미지 전송/업로드 비용 감소 |
 | 고품질 텍스처 | high profile에서만 idle 이후 `earth-blue-marble.jpg`, `earth-topology.png`, `night-sky.png`로 업그레이드 | 모바일/저사양에서는 큰 텍스처와 bump/background 비용 제거 |
 | 사용자 입력 idle 가드 | 최근 pointer/wheel/key/touch 입력 후 1.5초가 지나야 고품질 텍스처/상세 국가 데이터 업그레이드 실행 | 조작 중 네트워크/JSON parse/texture upload로 인한 끊김 방지 |
-| drag 중 해상도 | OrbitControls drag 시작 시 renderer pixel ratio를 최대 1로 낮추고, 종료 후 450ms 뒤 profile 값으로 복구 | 고DPI 모바일/노트북에서 회전 중 GPU fill-rate 부담 감소 |
-| 도시 마커 LOD | `high`는 전체 도시 + CSS2D dot, `medium/low`는 수도/주도만 WebGL point로 표시 | 저사양에서 DOM marker 생성/동기화 비용 감소 |
+| drag 중 해상도 | OrbitControls drag 시작 시 renderer pixel ratio를 최대 1로 낮추고, 종료 후 450ms 뒤 렌더러 품질 값으로 복구. 모바일 기본 한도는 도시 점/선 가시성을 위해 2 사용 | 고DPI 모바일/노트북에서 정지 화면 가시성을 유지하고 회전 중 GPU fill-rate 부담 감소 |
+| 도시 마커 LOD | `high` desktop과 mobile은 전체 도시 + CSS2D dot + point resolution 12, `medium` desktop과 Save-Data 계열은 수도/주도만 WebGL point로 표시 | 모바일 도시 가시성을 유지하면서 데스크탑 저사양의 DOM marker 비용 감소 |
 | point layer 옵션 | `setupPointLayer()`에 `htmlMarkers`, `pointResolution` 옵션 추가 | profile별 마커 품질을 코드에서 명시적으로 제어 |
 | 상세 국가 데이터 | `countries.geojson` idle 업그레이드는 high profile + saveData off + 충분한 memory/cores 조건에서만 실행 | 14MB GeoJSON 다운로드/parse가 일반 기기에서 갑자기 발생하지 않음 |
 | 프리캐시 축소 | Service Worker precache에서 고해상도 earth/bump/night-sky를 제외하고 low 텍스처만 포함 | install/cache 작업량과 첫 재방문 준비 비용 감소 |
@@ -640,13 +640,13 @@ Globe Instance
 
 | Profile | 조건 | 지도/텍스처 | 도시 마커 | 상세 국가 업그레이드 |
 |---------|------|-------------|-----------|----------------------|
-| `low` | 모바일 입력, Save-Data, 매우 낮은 자원 | low earth texture, atmosphere off, bump/background off | 수도/주도 WebGL point only | off |
+| `low` | 모바일 입력, Save-Data, 매우 낮은 자원 | low earth texture, atmosphere off, bump/background off | 모바일은 전체 도시 + CSS2D dot, 비모바일 Save-Data 계열은 수도/주도 WebGL point only | off |
 | `medium` | 낮은 memory/cores 데스크탑 | low earth texture, atmosphere on, bump/background off | 수도/주도 WebGL point only | off |
 | `high` | 충분한 desktop 자원 | low texture로 시작 후 idle 시 고품질 texture/bump/background | 전체 도시 + CSS2D dot | 조건부 idle 업그레이드 |
 
 ### 캐시/리소스 변경
 
-- Service Worker cache version은 `2026-05-06-webgl-direct-v33`이다.
+- Service Worker cache version은 `2026-05-06-mobile-city-markers-v34`이다.
 - `cache-manifest.json`은 `assets/earth-blue-marble-low.jpg`를 precache하고, `assets/earth-blue-marble.jpg`, `assets/earth-topology.png`, `assets/night-sky.png`는 high profile에서 필요할 때 cache-first로 받는다.
 - Precache 대상 크기는 고해상도 시각 리소스 제외로 약 3.6MB 수준으로 줄었다.
 - `assets/earth-blue-marble-low.jpg`는 1024x512, 약 133KB의 초기 렌더용 텍스처다.
@@ -680,7 +680,7 @@ Globe Instance
 | 첫 실행 네트워크 지연 | 외부 라이브러리/지도 데이터를 로컬 번들화하고 Service Worker 캐시 사용 |
 | 캐시 데이터 stale 문제 | `cache-manifest.json` 버전 증가 시 이전 Cache Storage 삭제 |
 | 고품질 리소스 업그레이드로 인한 끊김 | 최근 입력 후 1.5초 idle 상태에서만 텍스처/상세 국가 업그레이드 실행 |
-| 저사양 도시 marker DOM 비용 | `medium/low` profile에서는 CSS2D dot을 끄고 WebGL point만 사용 |
+| 저사양 도시 marker DOM 비용 | 비모바일 `medium/low` profile에서는 CSS2D dot을 끄고 WebGL point만 사용. 모바일은 도시 가시성을 위해 전체 도시 + CSS2D dot을 유지 |
 
 ---
 

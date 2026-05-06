@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'pj-globe-';
-const CACHE_VERSION = '2026-05-06-webgl-direct-v33';
+const CACHE_VERSION = '2026-05-06-mobile-city-markers-v34';
 const CACHE_NAME = `${CACHE_PREFIX}${CACHE_VERSION}`;
 const MANIFEST_URL = new URL('cache-manifest.json', self.registration.scope);
 

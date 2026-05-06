@@ -51,9 +51,11 @@ const CAMERA = {
 const container = document.getElementById('globe-container');
 const inputEnvironment = detectInputEnvironment();
 const performanceProfile = detectPerformanceProfile(inputEnvironment);
-const cityLayerConfig = getCityLayerConfig(performanceProfile);
+const rendererQualityProfile = getRendererQualityProfile(performanceProfile, inputEnvironment);
+const cityLayerConfig = getCityLayerConfig(performanceProfile, inputEnvironment);
 document.body.classList.toggle('mobile-input', inputEnvironment.mode === 'mobile');
 document.body.dataset.performanceProfile = performanceProfile;
+document.body.dataset.rendererQualityProfile = rendererQualityProfile;
 document.body.dataset.inputMode = inputEnvironment.mode;
 const footer = document.getElementById('footer');
 if (footer && inputEnvironment.mode === 'mobile') {
@@ -86,7 +88,7 @@ globe
 
 // Expose for debugging / external camera control
 window.__globe = globe;
-applyRendererPixelRatio(globe, performanceProfile);
+applyRendererPixelRatio(globe, rendererQualityProfile);
 
 // ── Controls ──────────────────────────────────────────────────────────────────
 const ctrl = globe.controls();
@@ -104,7 +106,7 @@ installDragSettleGuard(ctrl, {
 // ── Responsive ────────────────────────────────────────────────────────────────
 window.addEventListener('resize', () => {
   globe.width(window.innerWidth).height(window.innerHeight);
-  applyRendererPixelRatio(globe, performanceProfile);
+  applyRendererPixelRatio(globe, rendererQualityProfile);
 });
 
 let lastUserInteractionAt = performance.now();
@@ -126,12 +128,16 @@ function detectPerformanceProfile(inputEnvironment) {
   return 'high';
 }
 
-function getCityLayerConfig(profile) {
-  const high = profile === 'high';
+function getRendererQualityProfile(profile, inputEnvironment) {
+  return inputEnvironment.mode === 'mobile' ? 'high' : profile;
+}
+
+function getCityLayerConfig(profile, inputEnvironment) {
+  const fullCityMarkers = profile === 'high' || inputEnvironment.mode === 'mobile';
   return {
-    cityDetail: high ? 'all' : 'capitals',
-    htmlMarkers: high,
-    pointResolution: high ? 12 : 7,
+    cityDetail: fullCityMarkers ? 'all' : 'capitals',
+    htmlMarkers: fullCityMarkers,
+    pointResolution: fullCityMarkers ? 12 : 7,
   };
 }
 
@@ -159,7 +165,7 @@ function applyDragPixelRatio() {
 function schedulePixelRatioRestore() {
   window.clearTimeout(pixelRatioRestoreTimer);
   pixelRatioRestoreTimer = window.setTimeout(() => {
-    applyRendererPixelRatio(globe, performanceProfile);
+    applyRendererPixelRatio(globe, rendererQualityProfile);
   }, DRAG_PIXEL_RATIO_RESTORE_MS);
 }
 
