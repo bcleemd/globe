@@ -48,6 +48,7 @@ PJ_Globe/
 │   └── globe.gl.min.js          ← CDN 대신 로컬 고정 버전 사용 (three.js 포함 번들)
 └── data/
     ├── countries.geojson       ← 세계 국가 경계 (Natural Earth 110m)
+    ├── countries-low.geojson   ← 초기 로딩용 단순화 국가 경계
     ├── us-states.geojson       ← 미국 50개 주 경계
     ├── world-cities.json       ← 세계 수도 + 주요도시 (커스텀 빌드)
     └── us-states-data.json     ← Py_Map에서 추출 (주도, 주요도시 좌표)
@@ -59,7 +60,8 @@ PJ_Globe/
 
 ### 4-1. 세계 국가 경계 (`countries.geojson`)
 - **소스**: Natural Earth 110m Admin-0 Countries
-- **사용 필드**: `ADMIN` (국가명), `ISO_A2`, `ISO_A3`
+- **사용 필드**: `name` (국가명), `ISO3166-1-Alpha-2`, `ISO3166-1-Alpha-3`
+- **초기 LOD**: `countries-low.geojson`은 `countries.geojson`에서 파생한 단순화 버전이며 첫 렌더링에 사용한다.
 
 ### 4-2. 미국 주 경계 (`us-states.geojson`)
 - **소스**: US Census TIGER/Line 또는 Natural Earth Admin-1
@@ -167,6 +169,7 @@ Globe Instance
 - [x] Phase 11: Desktop drag/click 분리로 회전 중 TTS 오발화 방지
 - [x] Phase 12: 성능 개선 Phase A (hover hit-test throttle + drag 중 hover 중지)
 - [x] Phase 13: Drag 종료 후 2초 이내 관성 감속 완료
+- [x] Phase 14: 저사양 모바일/데스크탑 부드러움 리팩토링
 
 ---
 
@@ -191,19 +194,20 @@ Globe Instance
 | 단계 | 메시지 | 진행률 |
 |------|--------|--------|
 | 초기화 | `Initializing globe engine…` | 0% |
-| countries.geojson (14MB) 다운로드 | `Downloading world map data (14 MB)…` | 0 → 83% |
-| us-states.geojson (89KB) | `Downloading US state borders…` | 83 → 84% |
-| world-cities.json (25KB) | `Downloading city data…` | 84 → 84.1% |
-| us-states-data.json (10KB) | `Downloading US city data…` | 84.1 → 85% |
+| countries-low.geojson (1.45MB) 다운로드 | `Downloading fast world map data (1.4 MB)…` | 병렬 데이터 로드의 대부분 |
+| us-states.geojson (89KB) | `Downloading US state borders…` | 병렬 데이터 로드 |
+| world-cities.json (25KB) | `Downloading city data…` | 병렬 데이터 로드 |
+| us-states-data.json (10KB) | `Downloading US city data…` | 병렬 데이터 로드 |
 | 폴리곤 레이어 생성 | `Building country borders…` | 87% |
 | 도시 마커 생성 | `Placing city markers…` | 93% |
 | 도시 툴팁 준비 | `Preparing city tooltips…` | 98% |
 | 완료 | (400ms pause → 오버레이 숨김) | 100% |
+| 상세 국가 경계 background upgrade | `Downloading detailed world map data (14 MB)…` | high profile desktop의 idle 작업, 초기 loader에는 포함하지 않음 |
 
 ### 구현 방식
 
 - **`data-loader.js`**: `fetch` + `ReadableStream` (`.body.getReader()`)으로 청크 단위 실제 바이트 수신량 추적
-- **파일 크기 가중치**: `countries.geojson` 14MB가 전체의 99%, 나머지 3개 파일은 1% 미만
+- **파일 크기 가중치**: 초기 loader는 `countries-low.geojson` 1.45MB와 작은 JSON/GeoJSON 파일만 포함한다.
 - **진행률 공식**: `(총 수신 바이트 / 전체 예상 바이트) × 85%` → 데이터 다운로드 구간 0~85%
 - **레이어 구성** 진행률: 87% → 93% → 98% → 100% (하드코딩)
 - **완료 딜레이**: 100% 도달 후 400ms 유지 후 오버레이 fade-out
@@ -374,8 +378,8 @@ Globe Instance
 | Search 버튼 | 선택/입력된 지명을 화면 중심으로 카메라 이동 |
 
 - **수정 파일**: `index.html`, `css/style.css`, `js/main.js`, `js/data-loader.js`, `service-worker.js`, `cache-manifest.json`
-- 고정 view target은 South Korea, USA, Europe을 `VIEW_TARGETS`에 정의한다.
-- 검색 인덱스는 로딩된 `countries.geojson`, `us-states.geojson`, `world-cities.json`, `us-states-data.json`에서 생성한다.
+- 고정 view target은 South Korea, USA, Europe을 `CAMERA.targets`에 정의한다.
+- 검색 인덱스는 초기에는 `countries-low.geojson`, `us-states.geojson`, `world-cities.json`, `us-states-data.json`에서 생성하고, 상세 국가 데이터가 background upgrade되면 `countries.geojson` 기준으로 갱신한다.
 - 국가/미국 주 검색 위치는 GeoJSON feature의 가장 큰 outer ring bounding center를 사용한다. 도시 검색 위치는 도시 데이터의 lat/lon을 그대로 사용한다.
 - 검색은 exact match, prefix match, contains match 순서로 해석한다.
 - 헤더 버튼 영역은 flex-wrap으로 배치하고, 검색창은 버튼 줄 아래 별도 row에 둔다. 화면 폭이 좁으면 버튼들이 자연스럽게 두 줄 이상으로 접힌다.
@@ -468,6 +472,71 @@ Globe Instance
 - 이 처리는 자동 회전을 켜지 않으며, view preset 이동이나 검색 이동의 `pointOfView()` 동작과 별도로 OrbitControls drag 감속에만 적용된다.
 - Service Worker 캐시가 이전 `main.js`를 계속 쓰지 않도록 cache version을 함께 증가한다.
 
+### 변경 15 — 모바일 tooltip과 도시 legend 겹침 방지
+
+| 항목 | 변경 전 | 변경 후 |
+|------|---------|---------|
+| 모바일 tooltip 위치 | 화면 하단 전체 폭 fixed panel | 화면 중앙 하단의 좁은 panel |
+| 모바일 tooltip 폭 | 좌우 margin만 둔 full-width에 가까운 폭 | `max-width: min(220px, calc(100vw - 32px))` |
+| 도시 legend와 충돌 | 왼쪽 아래 legend와 tooltip 영역이 겹칠 수 있음 | tooltip을 legend 위쪽으로 올리고 중앙 정렬 |
+| 긴 국가/도시명 | nowrap으로 패널 밖 overflow 가능 | 모바일 tooltip 내부에서 줄바꿈 허용 |
+
+- **수정 파일**: `css/style.css`, `service-worker.js`, `cache-manifest.json`
+- `#tooltip.mobile-panel`은 `left: 50%`, `transform: translateX(-50%)`, `width: max-content`로 중앙 기준 배치한다.
+- 모바일 panel의 하단 위치는 `bottom: calc(104px + env(safe-area-inset-bottom))`로 설정해 왼쪽 아래 도시 legend를 가리지 않는다.
+- `.tt-title`, `.tt-sub`는 모바일 panel 안에서만 `white-space: normal`, `overflow-wrap: anywhere`를 적용한다.
+- Service Worker 캐시가 이전 `style.css`를 계속 쓰지 않도록 cache version을 `2026-05-06-mobile-tooltip-v24`로 증가한다.
+
+### 변경 16 — 카메라/zoom 설정 객체화와 altitude 단위 문서화
+
+| 항목 | 변경 전 | 변경 후 |
+|------|---------|---------|
+| View preset 설정 | `VIEW_TARGETS` 별도 상수 | `CAMERA.targets` |
+| 이동 애니메이션 시간 | `VIEW_ANIMATION_MS` 별도 상수 | `CAMERA.animationMs` |
+| 최대 zoom-in 여유값 | `MIN_ZOOM_SURFACE_CLEARANCE` 별도 상수 | `CAMERA.minSurfaceClearance` |
+| 최대 zoom-out 거리 | `ctrl.maxDistance = 700` inline 값 | `CAMERA.maxDistance` |
+| 검색 zoom altitude | `buildSearchIndex()` 내부 숫자 literal | `CAMERA.searchAltitude` |
+| 초기 카메라 | `pointOfView({ lat, lng, altitude })` inline 값 | `CAMERA.initialView` |
+
+- **수정 파일**: `js/main.js`, `zoom-level.md`, `service-worker.js`, `cache-manifest.json`
+- 카메라 관련 설정은 `CAMERA` 객체에 모아 preset, 초기 view, 검색 altitude, 사용자 zoom 한계를 한 곳에서 관리한다.
+- `globe.pointOfView({ altitude })`의 `altitude`는 km/m/px이 아니라 지구 반지름 기준의 상대 거리값이다.
+- `altitude`는 값이 작을수록 zoom-in, 클수록 zoom-out이다.
+- `altitude`와 OrbitControls의 `ctrl.minDistance`/`ctrl.maxDistance`는 같은 단위가 아니다. 전자는 globe.gl preset용 상대 zoom 값이고, 후자는 Three.js camera distance다.
+- Service Worker 캐시가 이전 `main.js`를 계속 쓰지 않도록 cache version을 함께 증가한다.
+
+### 변경 17 — 지역 preset 버튼 altitude 통일
+
+| 항목 | 변경 전 | 변경 후 |
+|------|---------|---------|
+| South Korea 버튼 | `altitude: 1.35` | `altitude: 1.0` |
+| USA 버튼 | `altitude: 2.05` | `altitude: 1.0` |
+| Europe 버튼 | `altitude: 1.9` | `altitude: 1.0` |
+
+- **수정 파일**: `js/main.js`, `zoom-level.md`, `service-worker.js`, `cache-manifest.json`
+- `CAMERA.targets.southKorea`, `CAMERA.targets.usa`, `CAMERA.targets.europe`의 초기 preset altitude를 모두 `1.0`으로 통일한다.
+- Service Worker 캐시가 이전 `main.js`를 계속 쓰지 않도록 cache version을 함께 증가한다.
+
+### 변경 18 — 초기 로딩 LOD와 성능 프로필 최적화
+
+| 항목 | 변경 전 | 변경 후 |
+|------|---------|---------|
+| 초기 국가 데이터 | `countries.geojson` 14MB 전체 로드 후 렌더 | `countries-low.geojson` 1.45MB 로드 후 즉시 렌더 |
+| 상세 국가 데이터 | 첫 로딩 경로에서 blocking | desktop high profile에서 idle 시간에 백그라운드 로드 후 교체 |
+| 데이터 로딩 순서 | 핵심 데이터 파일 순차 로드 | 초기 필수 데이터 병렬 로드 |
+| Service Worker precache | 14MB 상세 국가 데이터 포함 | 저해상도 국가 데이터만 precache, 상세 데이터는 요청 시 cache |
+| 저사양/mobile 렌더링 | bump/background/atmosphere와 모든 도시 marker 사용 | low profile에서 bump/background 생략, atmosphere off, 수도/주도 marker 우선 |
+| WebGL pixel ratio | 기기 DPR 기본값 사용 | profile별 상한 적용: high 2, medium 1.5, low 1 |
+
+- **추가 파일**: `data/countries-low.geojson`
+- **수정 파일**: `js/data-loader.js`, `js/main.js`, `js/layers.js`, `service-worker.js`, `cache-manifest.json`
+- `countries-low.geojson`은 `countries.geojson`의 속성은 유지하고 좌표를 단순화한 초기 렌더용 국가 경계 데이터다.
+- `loadAll()`은 low country, US states, world cities, US data를 병렬로 로드한다.
+- `loadDetailedCountries()`는 상세 국가 데이터를 별도 API로 제공하며, high profile desktop에서만 `requestIdleCallback()` 이후 실행한다.
+- 상세 국가 데이터가 준비되면 `polygonLayer.setFeatures()`로 국가 polygon만 교체하고, 검색 인덱스도 상세 국가 중심점 기준으로 갱신한다.
+- 모바일 또는 낮은 성능 profile에서는 상세 국가 데이터 자동 업그레이드를 생략해 첫 실행 후에도 CPU/네트워크 부담을 줄인다.
+- Service Worker cache version은 `2026-05-06-webgl-direct-v33`이다.
+
 ---
 
 ## 8-2. 첫 브라우저 실행 시간 단축 상세 스펙 (Phase 9)
@@ -545,6 +614,50 @@ Globe Instance
 
 ---
 
+## 8-3. 저사양 모바일/데스크탑 부드러움 리팩토링 (Phase 14)
+
+### 목표
+
+- 저사양 모바일과 일반/저사양 데스크탑에서 초기 화면 표시와 drag/zoom 반응성을 우선한다.
+- 첫 실행에서 불필요한 고해상도 텍스처와 상세 지도 데이터를 가져오지 않는다.
+- 사용자가 지구본을 조작 중일 때 백그라운드 업그레이드가 끼어들어 프레임 드롭을 만들지 않도록 한다.
+
+### 구현 내용
+
+| 항목 | 변경 | 효과 |
+|------|------|------|
+| 시작 텍스처 | `assets/earth-blue-marble-low.jpg` 추가, 초기 `globeImageUrl()`은 1024x512 JPEG 사용 | 기존 4096x2048 텍스처 대비 초기 이미지 전송/업로드 비용 감소 |
+| 고품질 텍스처 | high profile에서만 idle 이후 `earth-blue-marble.jpg`, `earth-topology.png`, `night-sky.png`로 업그레이드 | 모바일/저사양에서는 큰 텍스처와 bump/background 비용 제거 |
+| 사용자 입력 idle 가드 | 최근 pointer/wheel/key/touch 입력 후 1.5초가 지나야 고품질 텍스처/상세 국가 데이터 업그레이드 실행 | 조작 중 네트워크/JSON parse/texture upload로 인한 끊김 방지 |
+| drag 중 해상도 | OrbitControls drag 시작 시 renderer pixel ratio를 최대 1로 낮추고, 종료 후 450ms 뒤 profile 값으로 복구 | 고DPI 모바일/노트북에서 회전 중 GPU fill-rate 부담 감소 |
+| 도시 마커 LOD | `high`는 전체 도시 + CSS2D dot, `medium/low`는 수도/주도만 WebGL point로 표시 | 저사양에서 DOM marker 생성/동기화 비용 감소 |
+| point layer 옵션 | `setupPointLayer()`에 `htmlMarkers`, `pointResolution` 옵션 추가 | profile별 마커 품질을 코드에서 명시적으로 제어 |
+| 상세 국가 데이터 | `countries.geojson` idle 업그레이드는 high profile + saveData off + 충분한 memory/cores 조건에서만 실행 | 14MB GeoJSON 다운로드/parse가 일반 기기에서 갑자기 발생하지 않음 |
+| 프리캐시 축소 | Service Worker precache에서 고해상도 earth/bump/night-sky를 제외하고 low 텍스처만 포함 | install/cache 작업량과 첫 재방문 준비 비용 감소 |
+| preload | `index.html`에서 low earth texture와 `countries-low.geojson`을 preload | JS 실행 전 브라우저가 핵심 초기 리소스를 더 빨리 발견 |
+
+### 성능 프로필 정책
+
+| Profile | 조건 | 지도/텍스처 | 도시 마커 | 상세 국가 업그레이드 |
+|---------|------|-------------|-----------|----------------------|
+| `low` | 모바일 입력, Save-Data, 매우 낮은 자원 | low earth texture, atmosphere off, bump/background off | 수도/주도 WebGL point only | off |
+| `medium` | 낮은 memory/cores 데스크탑 | low earth texture, atmosphere on, bump/background off | 수도/주도 WebGL point only | off |
+| `high` | 충분한 desktop 자원 | low texture로 시작 후 idle 시 고품질 texture/bump/background | 전체 도시 + CSS2D dot | 조건부 idle 업그레이드 |
+
+### 캐시/리소스 변경
+
+- Service Worker cache version은 `2026-05-06-webgl-direct-v33`이다.
+- `cache-manifest.json`은 `assets/earth-blue-marble-low.jpg`를 precache하고, `assets/earth-blue-marble.jpg`, `assets/earth-topology.png`, `assets/night-sky.png`는 high profile에서 필요할 때 cache-first로 받는다.
+- Precache 대상 크기는 고해상도 시각 리소스 제외로 약 3.6MB 수준으로 줄었다.
+- `assets/earth-blue-marble-low.jpg`는 1024x512, 약 133KB의 초기 렌더용 텍스처다.
+- globe.gl의 실제 renderer 생성이 실패하는 환경에서는 `Initializing… 0%`에 머물지 않고 3D renderer 시작 실패 메시지를 표시한다.
+- WebGL 사전 검사 canvas와 `WEBGL_lose_context` 호출은 제거한다. 일부 브라우저/드라이버에서 사전 검사 자체가 실제 renderer 생성을 방해할 수 있기 때문이다.
+- 첫 실행에서 Cache Storage 조회가 700ms 안에 끝나지 않으면 네트워크 로딩으로 넘어가고, 캐시 저장은 초기 화면 표시를 막지 않는 백그라운드 작업으로 처리한다.
+- 14MB 상세 국가 데이터 자동 업그레이드는 초기 안정성을 위해 기본 비활성화한다. 초기/일반 실행은 계속 `countries-low.geojson`을 사용한다.
+- high profile의 고품질 텍스처 업그레이드는 첫 로딩 직후가 아니라 20초 idle timeout 이후로 늦춘다.
+
+---
+
 ## 9. 주의사항
 
 | 이슈 | 해결책 |
@@ -560,11 +673,14 @@ Globe Instance
 | Desktop hover 비용 | `pointermove`에서는 좌표만 저장하고 rAF 기준 프레임당 최대 1회만 hit-test 실행 |
 | Drag 중 hit-test 비용 | globe drag 판정 후 hover frame 취소, tooltip/highlight 해제, `pointerup` 후 90ms 뒤 hover 재개 |
 | Drag 후 감속이 길게 지속 | OrbitControls `end` 이후 damping을 임시로 높이고 2초 뒤 잔여 관성 차단 |
+| 모바일 tooltip이 도시 legend를 가림 | tooltip panel을 좁은 중앙 하단 panel로 표시하고 legend 위쪽에 배치 |
 | CORS (로컬 파일) | `python -m http.server` 또는 Live Server로 서빙 |
 | 폴리곤 노란색 누적 | `polygonSideColor` 투명화 + US 주 fill 제거로 해결 |
 | 미국 밖에서 특정 US state tooltip 표시 | `globe.toGlobeCoords()` + GeoJSON point-in-polygon 검증으로 실제 state 내부 hover만 허용 |
 | 첫 실행 네트워크 지연 | 외부 라이브러리/지도 데이터를 로컬 번들화하고 Service Worker 캐시 사용 |
 | 캐시 데이터 stale 문제 | `cache-manifest.json` 버전 증가 시 이전 Cache Storage 삭제 |
+| 고품질 리소스 업그레이드로 인한 끊김 | 최근 입력 후 1.5초 idle 상태에서만 텍스처/상세 국가 업그레이드 실행 |
+| 저사양 도시 marker DOM 비용 | `medium/low` profile에서는 CSS2D dot을 끄고 WebGL point만 사용 |
 
 ---
 

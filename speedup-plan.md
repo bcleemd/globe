@@ -558,6 +558,39 @@ Google Earth류 앱은 상황에 따라 렌더링 품질을 조절한다. PJ_Glo
 
 가장 먼저 구현할 항목은 `Phase A`이다. 데이터 구조를 바꾸지 않고도 drag 체감과 hover 비용을 줄일 수 있으며, 리스크가 가장 낮다.
 
+---
+
+## 17. 적용 현황 — 2026-05-06 startup-lod-v27
+
+이번 최적화에서 적용한 항목:
+
+| 계획 항목 | 적용 내용 |
+|-----------|-----------|
+| Phase A 입력 비용 절감 | 기존 rAF hover throttle, drag 중 hit-test 중지, tooltip DOM update 최소화 유지 |
+| Phase B 성능 프로필 | `high` / `medium` / `low` profile 자동 판정 추가 |
+| Phase B 모바일 경량화 | mobile은 low profile로 처리하고 bump/background 생략, atmosphere off, 수도/주도 marker 우선 표시 |
+| Phase C 국가 GeoJSON 단순화 | `data/countries-low.geojson` 추가, 14MB 상세 국가 데이터 대신 1.45MB low 데이터로 초기 렌더 |
+| Phase C LOD 2단계화 | 초기 low country 렌더 후 desktop high profile에서만 idle 시간에 상세 `countries.geojson` 로드 및 교체 |
+| Phase E marker 최적화 | low profile에서 major city marker를 제외하고 capitals/state capitals 중심으로 렌더 |
+| Phase F pixel ratio 제한 | WebGL renderer pixel ratio 상한 적용: high 2, medium 1.5, low 1 |
+| Phase G 초기 로딩 구조 개선 | 초기 필수 데이터 병렬 로드, 상세 국가 데이터는 non-blocking background upgrade |
+| Service Worker critical cache | precache에서 14MB `countries.geojson` 제외, `countries-low.geojson`만 초기 cache 대상 포함 |
+
+초기 blocking 데이터 크기 변화:
+
+| 항목 | 변경 전 | 변경 후 |
+|------|---------|---------|
+| 국가 경계 초기 로드 | `countries.geojson` 약 14.6MB | `countries-low.geojson` 약 1.45MB |
+| 국가 경계 로드 방식 | 초기 로딩 blocking | low blocking + high idle background |
+| 초기 데이터 요청 방식 | 순차 로드 | 병렬 로드 |
+
+남은 장기 과제:
+
+- 대륙별 또는 grid split 기반 상세 국가 lazy load
+- detailed country upgrade 시 실제 FPS/idle budget 기반 중단 조건
+- CSS2D marker를 sprite/canvas 기반으로 대체하는 실험
+- 배포 서버에서 gzip/brotli precompressed GeoJSON 협상 적용
+
 권장 첫 PR 범위:
 
 1. `pointermove` hit-test를 `requestAnimationFrame`으로 throttle

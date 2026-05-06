@@ -1,80 +1,122 @@
 const CACHE_PREFIX = 'pj-globe-';
-const FALLBACK_CACHE_VERSION = '2026-05-05-drag-settle-v23';
+const FALLBACK_CACHE_VERSION = '2026-05-06-webgl-direct-v33';
+const CACHE_READ_TIMEOUT_MS = 700;
 
-const DATA_FILES = [
-  {
+const DATA_FILES = {
+  countriesLow: {
+    key: 'countries',
+    url: 'data/countries-low.geojson',
+    size: 1_454_208,
+    downloadLabel: 'Downloading fast world map data (1.4 MB)…',
+    cacheLabel: 'Loading fast world map data from local cache…',
+  },
+  countriesHigh: {
     key: 'countries',
     url: 'data/countries.geojson',
     size: 14_643_643,
-    downloadLabel: 'Downloading world map data (14 MB)…',
-    cacheLabel: 'Loading map data from local cache…',
+    downloadLabel: 'Downloading detailed world map data (14 MB)…',
+    cacheLabel: 'Loading detailed world map data from local cache…',
   },
-  {
+  usStates: {
     key: 'usStates',
     url: 'data/us-states.geojson',
     size: 89_263,
     downloadLabel: 'Downloading US state borders…',
     cacheLabel: 'Loading US state borders from local cache…',
   },
-  {
+  worldCities: {
     key: 'worldCities',
     url: 'data/world-cities.json',
     size: 22_831,
     downloadLabel: 'Downloading city data…',
     cacheLabel: 'Loading city data from local cache…',
   },
-  {
+  usData: {
     key: 'usData',
     url: 'data/us-states-data.json',
     size: 14_943,
     downloadLabel: 'Downloading US city data…',
     cacheLabel: 'Loading US city data from local cache…',
   },
+};
+
+const INITIAL_DATA_FILES = [
+  DATA_FILES.countriesLow,
+  DATA_FILES.usStates,
+  DATA_FILES.worldCities,
+  DATA_FILES.usData,
 ];
 
-const TOTAL_BYTES = DATA_FILES.reduce((sum, file) => sum + file.size, 0);
+const INITIAL_TOTAL_BYTES = INITIAL_DATA_FILES.reduce((sum, file) => sum + file.size, 0);
 let cacheNamePromise = null;
 
 /**
- * Load all map data files with streaming progress.
+ * Load the critical data needed for the first interactive globe.
+ *
+ * The initial country layer intentionally uses countries-low.geojson so the
+ * first browser visit does not block on the 14 MB detailed world GeoJSON.
  *
  * @param {(label: string) => void} onStep    - called at each loading stage
  * @param {(pct: number)   => void} onProgress - called with cumulative % (0–100)
  */
 export async function loadAll(onStep, onProgress) {
-  let bytesReceived = 0;
-  const tick = (n) => {
-    bytesReceived += n;
-    onProgress?.(Math.min((bytesReceived / TOTAL_BYTES) * 100, 100));
-  };
-
-  const loaded = {};
-  let usedNetwork = false;
-
-  for (const file of DATA_FILES) {
-    const result = await loadDataFile(file, tick, onStep);
-    loaded[file.key] = result.data;
-    usedNetwork = usedNetwork || !result.fromCache;
-  }
-
-  if (usedNetwork && hasCacheStorage()) {
-    onStep?.('Saving map data for faster next launch…');
-  }
-
-  onProgress?.(100);
-
+  const loaded = await loadFiles(INITIAL_DATA_FILES, INITIAL_TOTAL_BYTES, onStep, onProgress);
   const filteredWorldCities = (loaded.worldCities || [])
     .filter(c => c.country !== 'United States');
+
   return {
     countries: loaded.countries,
+    countriesDetailLevel: 'low',
     usStates: loaded.usStates,
     worldCities: filteredWorldCities,
     usData: loaded.usData || [],
   };
 }
 
+export async function loadDetailedCountries(onStep, onProgress) {
+  let bytesReceived = 0;
+  const result = await loadDataFile(
+    DATA_FILES.countriesHigh,
+    n => {
+      bytesReceived += n;
+      onProgress?.(Math.min((bytesReceived / DATA_FILES.countriesHigh.size) * 100, 100));
+    },
+    onStep
+  );
+
+  onProgress?.(100);
+  return {
+    countries: result.data,
+    fromCache: result.fromCache,
+  };
+}
+
+async function loadFiles(files, totalBytes, onStep, onProgress) {
+  let bytesReceived = 0;
+  const loaded = {};
+  const tick = (n) => {
+    bytesReceived += n;
+    onProgress?.(Math.min((bytesReceived / totalBytes) * 100, 100));
+  };
+
+  const results = await Promise.all(files.map(file => loadDataFile(file, tick, onStep)));
+  let usedNetwork = false;
+
+  results.forEach((result, index) => {
+    loaded[files[index].key] = result.data;
+    usedNetwork = usedNetwork || !result.fromCache;
+  });
+
+  if (usedNetwork && hasCacheStorage()) {
+    onStep?.('Saving map data for faster next launch…');
+  }
+
+  onProgress?.(100);
+  return loaded;
+}
+
 async function loadDataFile(file, onBytes, onStep) {
-  const cached = await readCachedResponse(file.url);
+  const cached = await readCachedResponseWithTimeout(file.url);
   if (cached) {
     onStep?.(navigator.onLine === false ? 'Offline mode: using saved map data…' : file.cacheLabel);
     const data = await parseCachedJSON(cached, file, onBytes);
@@ -90,11 +132,29 @@ async function fetchJSON(file, onBytes) {
   const response = await fetch(file.url);
   if (!response.ok) throw new Error(`HTTP ${response.status} — ${file.url}`);
 
-  const cachePromise = writeCachedResponse(file.url, response.clone());
+  writeCachedResponse(file.url, response.clone());
   const data = await parseJSONResponse(response, file, onBytes);
-  await cachePromise;
 
   return data;
+}
+
+async function readCachedResponseWithTimeout(url) {
+  if (!hasCacheStorage()) return null;
+
+  let timedOut = false;
+  const timeout = new Promise(resolve => {
+    window.setTimeout(() => {
+      timedOut = true;
+      resolve(null);
+    }, CACHE_READ_TIMEOUT_MS);
+  });
+
+  const response = await Promise.race([readCachedResponse(url), timeout]);
+  if (timedOut) {
+    console.info(`Cache read timed out for ${url}; loading from network.`);
+  }
+
+  return response;
 }
 
 async function parseCachedJSON(response, file, onBytes) {

@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'pj-globe-';
-const CACHE_VERSION = '2026-05-05-drag-settle-v23';
+const CACHE_VERSION = '2026-05-06-webgl-direct-v33';
 const CACHE_NAME = `${CACHE_PREFIX}${CACHE_VERSION}`;
 const MANIFEST_URL = new URL('cache-manifest.json', self.registration.scope);
 
@@ -14,10 +14,8 @@ const FALLBACK_PRECACHE_URLS = [
   'js/tooltip.js',
   'js/tts.js',
   'vendor/globe.gl.min.js',
-  'assets/earth-blue-marble.jpg',
-  'assets/earth-topology.png',
-  'assets/night-sky.png',
-  'data/countries.geojson',
+  'assets/earth-blue-marble-low.jpg',
+  'data/countries-low.geojson',
   'data/us-states.geojson',
   'data/world-cities.json',
   'data/us-states-data.json',
@@ -63,7 +61,7 @@ self.addEventListener('fetch', event => {
 async function precacheApp() {
   const cache = await caches.open(CACHE_NAME);
   const urls = await loadManifestUrls();
-  const requests = urls.map(url => new Request(toScopeUrl(url), { cache: 'reload' }));
+  const requests = urls.map(url => new Request(toScopeUrl(url)));
 
   const results = await Promise.allSettled(
     requests.map(async request => {

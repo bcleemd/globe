@@ -822,9 +822,20 @@ function ringArea(ring) {
 }
 
 // ── City/Capital point layer ─────────────────────────────────────────────────
-export function setupPointLayer(globe, worldCities, usData) {
+export function setupPointLayer(globe, worldCities, usData, options = {}) {
+  const worldCitySource = options.cityDetail === 'capitals'
+    ? worldCities.filter(c => c.type === 'Capital')
+    : worldCities;
+  const usCitySource = options.cityDetail === 'capitals'
+    ? usData.filter(d => d.type === 'State Capital')
+    : usData;
+  const htmlMarkersEnabled = options.htmlMarkers !== false;
+  const pointResolution = Number.isFinite(options.pointResolution)
+    ? Math.max(4, Math.min(12, options.pointResolution))
+    : 12;
+
   const points = [
-    ...worldCities.map(c => ({
+    ...worldCitySource.map(c => ({
       lat   : c.lat,
       lng   : c.lon,
       color : c.type === 'Capital' ? CAPITAL_POINT_COLOR : MAJOR_CITY_POINT_COLOR,
@@ -835,7 +846,7 @@ export function setupPointLayer(globe, worldCities, usData) {
       sub   : c.type === 'Capital' ? `Capital of ${c.country}` : `Major city · ${c.country}`,
       speech: `${c.name} in ${c.country}`,
     })),
-    ...usData.map(d => ({
+    ...usCitySource.map(d => ({
       lat   : d.lat,
       lng   : d.lon,
       color : d.type === 'State Capital' ? CAPITAL_POINT_COLOR : MAJOR_CITY_POINT_COLOR,
@@ -859,14 +870,14 @@ export function setupPointLayer(globe, worldCities, usData) {
     .htmlElementVisibilityModifier((el, isVisible) => {
       el.style.visibility = isVisible && isPointFacingCamera(globe, el.__cityPoint) ? 'visible' : 'hidden';
     })
-    .htmlElementsData(points)
+    .htmlElementsData(htmlMarkersEnabled ? points : [])
     .pointsData(points)
     .pointLat(d => d.lat)
     .pointLng(d => d.lng)
     .pointColor(d => d.color)
     .pointAltitude(CITY_POINT_ALTITUDE)
     .pointRadius(d => d.radius)
-    .pointResolution(12);
+    .pointResolution(pointResolution);
 
   return points;
 }
