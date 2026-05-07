@@ -170,6 +170,7 @@ Globe Instance
 - [x] Phase 12: 성능 개선 Phase A (hover hit-test throttle + drag 중 hover 중지)
 - [x] Phase 13: Drag 종료 후 2초 이내 관성 감속 완료
 - [x] Phase 14: 저사양 모바일/데스크탑 부드러움 리팩토링
+- [x] Phase 15: 2026-05-07 Chrome WebGL/초기 로딩 안정화 및 진단 문서화
 
 ---
 
@@ -535,7 +536,7 @@ Globe Instance
 - `loadDetailedCountries()`는 상세 국가 데이터를 별도 API로 제공하며, high profile desktop에서만 `requestIdleCallback()` 이후 실행한다.
 - 상세 국가 데이터가 준비되면 `polygonLayer.setFeatures()`로 국가 polygon만 교체하고, 검색 인덱스도 상세 국가 중심점 기준으로 갱신한다.
 - 모바일 또는 낮은 성능 profile에서는 상세 국가 데이터 자동 업그레이드를 생략해 첫 실행 후에도 CPU/네트워크 부담을 줄인다.
-- Service Worker cache version은 `2026-05-06-mobile-city-markers-v34`이다.
+- Service Worker cache version은 `2026-05-07-webgl-message-v36`이다.
 
 ---
 
@@ -646,15 +647,68 @@ Globe Instance
 
 ### 캐시/리소스 변경
 
-- Service Worker cache version은 `2026-05-06-mobile-city-markers-v34`이다.
+- Service Worker cache version은 `2026-05-07-webgl-message-v36`이다.
 - `cache-manifest.json`은 `assets/earth-blue-marble-low.jpg`를 precache하고, `assets/earth-blue-marble.jpg`, `assets/earth-topology.png`, `assets/night-sky.png`는 high profile에서 필요할 때 cache-first로 받는다.
 - Precache 대상 크기는 고해상도 시각 리소스 제외로 약 3.6MB 수준으로 줄었다.
 - `assets/earth-blue-marble-low.jpg`는 1024x512, 약 133KB의 초기 렌더용 텍스처다.
 - globe.gl의 실제 renderer 생성이 실패하는 환경에서는 `Initializing… 0%`에 머물지 않고 3D renderer 시작 실패 메시지를 표시한다.
 - WebGL 사전 검사 canvas와 `WEBGL_lose_context` 호출은 제거한다. 일부 브라우저/드라이버에서 사전 검사 자체가 실제 renderer 생성을 방해할 수 있기 때문이다.
+- Chrome에서 renderer context가 일시적으로 준비되지 않는 경우를 위해 `Globe()` 생성은 다음 paint 이후 시작하고, 실패 시 250ms/1000ms 간격으로 최대 3회 재시도한다.
+- WebGL 실패 메시지는 Chrome의 그래픽 가속 설정(`chrome://settings/system` → `Use graphics acceleration when available`)을 켜고 Chrome을 재시작하라는 안내로 구체화한다.
 - 첫 실행에서 Cache Storage 조회가 700ms 안에 끝나지 않으면 네트워크 로딩으로 넘어가고, 캐시 저장은 초기 화면 표시를 막지 않는 백그라운드 작업으로 처리한다.
 - 14MB 상세 국가 데이터 자동 업그레이드는 초기 안정성을 위해 기본 비활성화한다. 초기/일반 실행은 계속 `countries-low.geojson`을 사용한다.
 - high profile의 고품질 텍스처 업그레이드는 첫 로딩 직후가 아니라 20초 idle timeout 이후로 늦춘다.
+
+---
+
+## 8-4. 2026-05-07 Chrome WebGL/초기 로딩 안정화 (Phase 15)
+
+### 배경
+
+- GitHub Pages 배포본에서 Safari는 정상 동작했지만 Chrome에서는 `3D renderer failed to start` 오류가 발생했다.
+- `chrome://gpu` 확인 결과 Chrome의 GPU/WebGL 상태가 앱 문제가 아니라 브라우저 설정 문제로 확인되었다.
+- 핵심 진단 문구는 다음과 같다.
+
+```text
+WebGL: Disabled
+OpenGL: Disabled
+Compositing: Software only. Hardware acceleration disabled
+GPU process was unable to boot: GPU access is disabled in chrome://settings.
+```
+
+### 구현/문서 변경
+
+| 항목 | 변경 | 목적 |
+|------|------|------|
+| Chrome WebGL 오류 안내 | WebGL 실패 메시지를 `chrome://settings/system`의 `Use graphics acceleration when available` 설정 안내로 변경 | 사용자가 실제 해결 경로를 바로 알 수 있게 함 |
+| renderer 생성 재시도 | `Globe()` 생성은 다음 paint 이후 시작하고, 실패 시 250ms/1000ms 간격으로 최대 3회 재시도 | Chrome에서 renderer context가 일시적으로 준비되지 않는 경우 완화 |
+| WebGL 사전 검사 제거 | 별도 테스트 canvas와 `WEBGL_lose_context` 호출 제거 | 사전 검사 자체가 실제 renderer 생성을 방해할 가능성 제거 |
+| Cache Storage timeout | 캐시 조회가 700ms 안에 끝나지 않으면 네트워크 로딩으로 fallback | 첫 브라우저 실행에서 `Initializing… 0%` 또는 cache 준비 단계 체류 방지 |
+| 캐시 저장 백그라운드화 | 네트워크 응답 cache put을 초기 데이터 parse/렌더링 완료 전에 기다리지 않음 | 첫 화면 표시 지연 감소 |
+| 상세 국가 자동 업그레이드 | `countries.geojson` 14MB 자동 idle 업그레이드 기본 비활성화 | 초기/일반 실행 중 갑작스러운 다운로드/parse 비용 제거 |
+| 고품질 텍스처 지연 | high profile 텍스처/bump/night-sky 업그레이드를 20초 idle timeout 이후로 지연 | 첫 진입 직후 GPU/네트워크 부담 감소 |
+| 성능 판별 문서 | `performance-profile-detection.md` 추가 | `high/medium/low` 판별 기준과 프로필별 동작을 별도 문서로 정리 |
+
+### 현재 Chrome WebGL 실패 메시지
+
+```text
+3D renderer failed to start.
+Chrome WebGL is disabled. Open chrome://settings/system, enable "Use graphics acceleration when available", restart Chrome, then reload this page.
+```
+
+### Chrome 사용자의 해결 절차
+
+1. Chrome 주소창에서 `chrome://settings/system`을 연다.
+2. `Use graphics acceleration when available`을 켠다.
+3. Chrome 앱을 완전히 종료한 뒤 다시 실행한다.
+4. `chrome://gpu`에서 `WebGL`이 `Hardware accelerated` 또는 사용 가능 상태인지 확인한다.
+5. GitHub Pages 앱을 다시 연다. 필요하면 `Cmd + Shift + R`로 강력 새로고침한다.
+
+### 캐시 버전
+
+- 최신 Service Worker/cache manifest version은 `2026-05-07-webgl-message-v36`이다.
+- GitHub Pages 배포 후 Chrome에서 이전 오류 문구가 계속 보이면 이전 Service Worker가 남아 있는 상태일 수 있다.
+- 이 경우 DevTools → Application → Service Workers에서 unregister 후 새로고침하거나, 강력 새로고침을 수행한다.
 
 ---
 

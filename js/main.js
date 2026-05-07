@@ -19,6 +19,8 @@ const USER_INTERACTION_IDLE_MIN_MS = 1500;
 const HIGH_QUALITY_TEXTURE_IDLE_TIMEOUT_MS = 20000;
 const DETAILED_COUNTRY_IDLE_TIMEOUT_MS = 10000;
 const AUTO_DETAILED_COUNTRY_UPGRADE = false;
+const GLOBE_RENDERER_MAX_ATTEMPTS = 3;
+const GLOBE_RENDERER_RETRY_DELAYS_MS = [0, 250, 1000];
 const PERFORMANCE_PIXEL_RATIO = {
   high: 2,
   medium: 1.5,
@@ -66,13 +68,12 @@ showLoader(true, 'Preparing 3D renderer…', 0);
 
 let globe;
 try {
-  // eslint-disable-next-line no-undef
-  globe = Globe({ animateIn: false })(container);
+  globe = await createGlobeWithRetry(container);
 } catch (err) {
   showStartupError(
     err,
     '3D renderer failed to start.',
-    'WebGL is unavailable or blocked in this browser. Enable hardware acceleration, close other WebGL-heavy tabs, then reload.'
+    'Chrome WebGL is disabled. Open chrome://settings/system, enable "Use graphics acceleration when available", restart Chrome, then reload this page.'
   );
   throw err;
 }
@@ -116,6 +117,41 @@ let lastUserInteractionAt = performance.now();
 
 function markUserInteraction() {
   lastUserInteractionAt = performance.now();
+}
+
+async function createGlobeWithRetry(container) {
+  let lastError = null;
+
+  for (let attempt = 1; attempt <= GLOBE_RENDERER_MAX_ATTEMPTS; attempt++) {
+    const delay = GLOBE_RENDERER_RETRY_DELAYS_MS[attempt - 1] || 0;
+    if (delay) {
+      updateLoaderStep(`Preparing 3D renderer… retry ${attempt}/${GLOBE_RENDERER_MAX_ATTEMPTS}`);
+      await wait(delay);
+    } else {
+      await nextPaint();
+    }
+
+    try {
+      container.replaceChildren();
+      // eslint-disable-next-line no-undef
+      return Globe({ animateIn: false })(container);
+    } catch (err) {
+      lastError = err;
+      console.warn(`[PJ_Globe] 3D renderer attempt ${attempt} failed:`, err);
+    }
+  }
+
+  throw lastError || new Error('3D renderer failed to start.');
+}
+
+function nextPaint() {
+  return new Promise(resolve => {
+    window.requestAnimationFrame(() => resolve());
+  });
+}
+
+function wait(ms) {
+  return new Promise(resolve => window.setTimeout(resolve, ms));
 }
 
 function detectPerformanceProfile(inputEnvironment) {
