@@ -52,6 +52,23 @@ let mouseX = 0, mouseY = 0;
 let mouseMoved = false;   // 실제 마우스 이동 전까지 툴팁 차단 (초기 false-hover 방지)
 let pointHitTargets = [];
 let pointHitTestingEnabled = false;
+
+// 모듈 레벨 하이라이트 상태 및 설정
+let highlightedPolygon = null;
+export let searchHighlightedCountry = null;
+export let searchHighlightedPoint = null;
+let htmlMarkersEnabled = true;
+
+const capColor = f => {
+  if (f === searchHighlightedCountry) return 'rgba(255, 235, 59, 0.70)'; // 검색 강조 노란색
+  if (f === highlightedPolygon) return f._usState ? US_STATE_HOVER_FILL : COUNTRY_HOVER_FILL;
+  return f._usState ? US_STATE_BASE_FILL : COUNTRY_BASE_FILL;
+};
+
+const getPointRadius = d => {
+  return d === searchHighlightedPoint ? d.radius * 1.6 : d.radius;
+};
+
 function updatePointerPosition(e) {
   if (!Number.isFinite(e?.clientX) || !Number.isFinite(e?.clientY)) return;
   mouseX = e.clientX;
@@ -66,7 +83,6 @@ document.addEventListener('click', updatePointerPosition, true);
 export function setupPolygonLayer(globe, polygonFeatures) {
   const inputEnvironment = detectInputEnvironment();
   const mobileInput = inputEnvironment.mode === 'mobile';
-  let highlighted = null;
   let activeFeatures = sanitizePolygonFeatures(polygonFeatures);
   let hitTester = createFeatureHitTester(activeFeatures);
   let borderPaths = COUNTRY_BORDER_PATHS_ENABLED ? createCountryBorderPaths(activeFeatures) : [];
@@ -75,11 +91,6 @@ export function setupPolygonLayer(globe, polygonFeatures) {
   let hoverFrame = 0;
   let dragHoverResumeTimer = 0;
   let isDraggingGlobe = false;
-
-  const capColor = f => {
-    if (f === highlighted) return f._usState ? US_STATE_HOVER_FILL : COUNTRY_HOVER_FILL;
-    return f._usState ? US_STATE_BASE_FILL : COUNTRY_BASE_FILL;
-  };
 
   const polygonAltitude = () => POLYGON_RENDER_ALTITUDE;
 
@@ -157,7 +168,7 @@ export function setupPolygonLayer(globe, polygonFeatures) {
       return;
     }
 
-    const feature = getFeatureAtPointer(globe, hitTester, highlighted);
+    const feature = getFeatureAtPointer(globe, hitTester, highlightedPolygon);
     setHighlighted(feature);
 
     if (feature && mouseMoved) {
@@ -178,6 +189,12 @@ export function setupPolygonLayer(globe, polygonFeatures) {
   function handlePointerDown(event) {
     updatePointerPosition(event);
     if (event.button > 0) return;
+
+    // 사용자 인터랙션 시 검색 하이라이트 해제
+    if (searchHighlightedCountry || searchHighlightedPoint) {
+      highlightSearchPlace(globe, null);
+    }
+
     window.clearTimeout(dragHoverResumeTimer);
     isDraggingGlobe = false;
     lastDesktopPointerUpWasClick = false;
@@ -243,7 +260,7 @@ export function setupPolygonLayer(globe, polygonFeatures) {
       return;
     }
 
-    const feature = getFeatureAtPointer(globe, hitTester, highlighted);
+    const feature = getFeatureAtPointer(globe, hitTester, highlightedPolygon);
     setHighlighted(feature);
 
     if (!feature) {
@@ -283,8 +300,8 @@ export function setupPolygonLayer(globe, polygonFeatures) {
   }
 
   function setHighlighted(feature) {
-    if (feature === highlighted) return;
-    highlighted = feature;
+    if (feature === highlightedPolygon) return;
+    highlightedPolygon = feature;
     globe
       .polygonCapColor(capColor)
       .polygonAltitude(polygonAltitude);
@@ -297,7 +314,7 @@ export function setupPolygonLayer(globe, polygonFeatures) {
       borderPaths = COUNTRY_BORDER_PATHS_ENABLED ? createCountryBorderPaths(activeFeatures) : [];
       globe.polygonsData(activeFeatures);
       globe.pathsData(borderPaths);
-      if (highlighted && !activeFeatures.includes(highlighted)) {
+      if (highlightedPolygon && !activeFeatures.includes(highlightedPolygon)) {
         setHighlighted(null);
         tooltip.hide();
       }
@@ -829,7 +846,7 @@ export function setupPointLayer(globe, worldCities, usData, options = {}) {
   const usCitySource = options.cityDetail === 'capitals'
     ? usData.filter(d => d.type === 'State Capital')
     : usData;
-  const htmlMarkersEnabled = options.htmlMarkers !== false;
+  htmlMarkersEnabled = options.htmlMarkers !== false; // 모듈 레벨 변수 업데이트
   const pointResolution = Number.isFinite(options.pointResolution)
     ? Math.max(4, Math.min(12, options.pointResolution))
     : 12;
@@ -845,6 +862,7 @@ export function setupPointLayer(globe, worldCities, usData, options = {}) {
       label : c.name,
       sub   : c.type === 'Capital' ? `Capital of ${c.country}` : `Major city · ${c.country}`,
       speech: `${c.name} in ${c.country}`,
+      ref   : c, // 검색 매칭을 위해 원본 데이터 레퍼런스 유지
     })),
     ...usCitySource.map(d => ({
       lat   : d.lat,
@@ -856,6 +874,7 @@ export function setupPointLayer(globe, worldCities, usData, options = {}) {
       label : d.name,
       sub   : d.type === 'State Capital' ? `Capital of ${d.state}` : `Major city · ${d.state}`,
       speech: `${d.name} in ${d.state}`,
+      ref   : d, // 검색 매칭을 위해 원본 데이터 레퍼런스 유지
     })),
   ];
 
@@ -876,7 +895,7 @@ export function setupPointLayer(globe, worldCities, usData, options = {}) {
     .pointLng(d => d.lng)
     .pointColor(d => d.color)
     .pointAltitude(CITY_POINT_ALTITUDE)
-    .pointRadius(d => d.radius)
+    .pointRadius(getPointRadius) // 동적으로 조절되는 함수 적용
     .pointResolution(pointResolution);
 
   return points;
@@ -906,6 +925,9 @@ function showPointTooltip(point, options = {}) {
 function createCityDotElement(point) {
   const dot = document.createElement('span');
   dot.className = `city-dot ${point.color === CAPITAL_POINT_COLOR ? 'capital' : 'major'}`;
+  if (point === searchHighlightedPoint) {
+    dot.classList.add('searched');
+  }
   dot.style.setProperty('--city-dot-color', point.color);
   dot.style.setProperty('--city-dot-size', `${point.dotSizePx}px`);
   dot.setAttribute('aria-hidden', 'true');
@@ -934,4 +956,77 @@ export function setupLabelLayer(globe, worldCities, usData) {
     .labelColor(() => 'rgba(255,255,255,0.88)')
     .labelResolution(2)
     .labelAltitude(0.016);
+}
+
+export function highlightSearchPlace(globe, item) {
+  // 1. 기존 강조 상태 초기화
+  searchHighlightedCountry = null;
+  searchHighlightedPoint = null;
+
+  if (!item) {
+    // 강조 해제 시 리렌더링 및 복원
+    globe.polygonCapColor(capColor);
+    globe.pointRadius(getPointRadius);
+    globe.htmlElementsData(htmlMarkersEnabled ? pointHitTargets : []);
+    tooltip.hide();
+    return;
+  }
+
+  const { type, ref } = item;
+
+  if (type === 'Country' || type === 'US State' || (type === 'Region' && ref && ref.geometry)) {
+    // 나라/주 강조
+    searchHighlightedCountry = ref;
+    
+    // polygonCapColor 강제 갱신
+    globe.polygonCapColor(capColor);
+    
+    // 이전 WebGL 포인트 강조 롤백
+    globe.pointRadius(getPointRadius);
+    
+    // 가상의 나라 마커 포인트를 생성하여 searchHighlightedPoint에 할당하고 HTML 마커 렌더링!
+    const countryMarkerPoint = {
+      lat: item.target.lat,
+      lng: item.target.lng,
+      color: '#ffcc00', // 노란색 펄스 링
+      dotSizePx: 0, // 실제 점은 보이지 않게 함
+      label: getFeatureName(ref),
+      sub: ref._usState ? 'US State' : 'Country',
+      speech: getFeatureName(ref),
+      ref: ref
+    };
+    searchHighlightedPoint = countryMarkerPoint;
+    
+    // 가상의 나라 마커 1개만 임시 활성화하여 노란색 화살표와 펄스 링 표시
+    globe.htmlElementsData([searchHighlightedPoint]);
+    
+    // 툴팁 고정 표시
+    const name = getFeatureName(ref);
+    const sub = ref._usState ? 'US State' : 'Country';
+    const html = `<div class="tt-title">🌍 ${name}</div><div class="tt-sub">${sub}</div>`;
+    tooltip.showPanel(html);
+  } else if (type === 'Capital' || type === 'State Capital' || type === 'Major City') {
+    // 도시 강조
+    const point = pointHitTargets.find(p => p.ref === ref);
+    if (point) {
+      searchHighlightedPoint = point;
+      
+      // WebGL Point Radius 갱신
+      globe.pointRadius(getPointRadius);
+      
+      // HTML 마커 갱신 (성능 설정에 맞춰 유연하게 렌더링)
+      if (htmlMarkersEnabled) {
+        // 이미 켜져있는 상태면 데이터 바인딩 갱신으로 재생성 및 클래스 부여 유도
+        globe.htmlElementsData([...pointHitTargets]);
+      } else {
+        // 꺼져있는 상태면 강조할 단 하나의 도시 마커만 임시 활성화하여 펄스 링과 화살표 표시
+        globe.htmlElementsData([searchHighlightedPoint]);
+      }
+      
+      // 툴팁 고정 표시
+      const icon = point.color === CAPITAL_POINT_COLOR ? '🔴' : '🔵';
+      const html = `<div class="tt-title">${icon} ${point.label}</div><div class="tt-sub">${point.sub}</div>`;
+      tooltip.showPanel(html);
+    }
+  }
 }

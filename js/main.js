@@ -6,8 +6,21 @@ import {
   setPointHitTestingEnabled,
   setupPolygonLayer,
   setupPointLayer,
+  highlightSearchPlace,
 } from './layers.js';
 import { tts } from './tts.js';
+
+const APP_VERSION = '1.1';
+
+// UI에 버전 표시 주입
+const titleEl = document.querySelector('#header h1');
+if (titleEl) {
+  const versionSpan = document.createElement('span');
+  versionSpan.className = 'app-version';
+  versionSpan.style.cssText = 'font-size: 0.65rem; color: var(--text-dim); margin-left: 6px; font-weight: normal; vertical-align: bottom;';
+  versionSpan.textContent = `v${APP_VERSION}`;
+  titleEl.appendChild(versionSpan);
+}
 
 const CITY_LAYERS_ENABLED = true;
 const CONTROL_DAMPING_FACTOR = 0.08;
@@ -502,6 +515,7 @@ function wireSearch({ globe, searchItems }) {
     input.setCustomValidity('');
     input.value = item.label;
     moveToView(globe, item.target);
+    highlightSearchPlace(globe, item);
   });
 
   return {
@@ -534,10 +548,13 @@ function findSearchItem(searchItems, query) {
 }
 
 function buildSearchIndex({ countryFeats, usStateFeats, worldCities, usData }) {
+  const korFeat = countryFeats.find(f => f.properties?.['ISO3166-1-Alpha-3'] === 'KOR');
+  const usaFeat = countryFeats.find(f => f.properties?.['ISO3166-1-Alpha-3'] === 'USA');
+
   const items = [
-    searchItem('South Korea', 'Region', CAMERA.targets.southKorea, ['Korea', 'Republic of Korea', '대한민국', '한국']),
-    searchItem('USA', 'Region', CAMERA.targets.usa, ['United States', 'United States of America', 'America', '미국']),
-    searchItem('Europe', 'Region', CAMERA.targets.europe, ['EU', 'European Union', '유럽']),
+    searchItem('South Korea', 'Region', CAMERA.targets.southKorea, ['Korea', 'Republic of Korea', '대한민국', '한국'], korFeat),
+    searchItem('USA', 'Region', CAMERA.targets.usa, ['United States', 'United States of America', 'America', '미국'], usaFeat),
+    searchItem('Europe', 'Region', CAMERA.targets.europe, ['EU', 'European Union', '유럽'], null),
   ];
 
   countryFeats.forEach(feature => {
@@ -549,7 +566,8 @@ function buildSearchIndex({ countryFeats, usStateFeats, worldCities, usData }) {
       `${name} — Country`,
       'Country',
       { ...getFeatureCenter(feature), altitude: CAMERA.searchAltitude.country },
-      [name, alpha2, alpha3]
+      [name, alpha2, alpha3],
+      feature
     ));
   });
 
@@ -560,7 +578,8 @@ function buildSearchIndex({ countryFeats, usStateFeats, worldCities, usData }) {
       `${name} — US State`,
       'US State',
       { ...getFeatureCenter(feature), altitude: CAMERA.searchAltitude.usState },
-      [name, `${name} state`]
+      [name, `${name} state`],
+      feature
     ));
   });
 
@@ -570,7 +589,8 @@ function buildSearchIndex({ countryFeats, usStateFeats, worldCities, usData }) {
       `${city.name} in ${city.country} — ${type}`,
       type,
       { lat: city.lat, lng: city.lon, altitude: CAMERA.searchAltitude.city },
-      [city.name, `${city.name} ${city.country}`, city.country]
+      [city.name, `${city.name} ${city.country}`, city.country],
+      city
     ));
   });
 
@@ -580,7 +600,8 @@ function buildSearchIndex({ countryFeats, usStateFeats, worldCities, usData }) {
       `${city.name} in ${city.state} — ${type}`,
       type,
       { lat: city.lat, lng: city.lon, altitude: CAMERA.searchAltitude.city },
-      [city.name, `${city.name} ${city.state}`, city.state, city.abbr]
+      [city.name, `${city.name} ${city.state}`, city.state, city.abbr],
+      city
     ));
   });
 
@@ -590,9 +611,9 @@ function buildSearchIndex({ countryFeats, usStateFeats, worldCities, usData }) {
   }));
 }
 
-function searchItem(label, type, target, aliases = []) {
+function searchItem(label, type, target, aliases = [], ref = null) {
   const name = label.split(' — ')[0].split(' in ')[0];
-  return { label, name, type, target, aliases: aliases.filter(Boolean) };
+  return { label, name, type, target, aliases: aliases.filter(Boolean), ref };
 }
 
 function uniqueSearchKeys(values) {

@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'pj-globe-';
-const FALLBACK_CACHE_VERSION = '2026-05-07-webgl-message-v36';
+const FALLBACK_CACHE_VERSION = '2026-07-14-search-highlight-v41';
 const CACHE_READ_TIMEOUT_MS = 700;
 
 const DATA_FILES = {
