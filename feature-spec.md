@@ -137,7 +137,7 @@ Globe Instance
 │  🌐 World Globe                                         │  ← 헤더
 │  [Country Borders ✓] [US States ✓] [Capitals ✓]        │
 │  [Major Cities ✓] [🔊 TTS ✓] [South Korea] [USA] [Europe] │
-│  [ Search place…                         ] [Search]    │  ← 이동/검색 UI
+│  [ Search place…                                  ]    │  ← 이동/검색 UI (선택 즉시 검색)
 ├─────────────────────────────────────────────────────────┤
 │                                                         │
 │                  [  3D Globe  ]                         │  ← 메인 뷰
@@ -172,6 +172,7 @@ Globe Instance
 - [x] Phase 14: 저사양 모바일/데스크탑 부드러움 리팩토링
 - [x] Phase 15: 2026-05-07 Chrome WebGL/초기 로딩 안정화 및 진단 문서화
 - [x] Phase 16: 검색 결과 강조 및 시각적 피드백 제공 (나라 구역 노란색 색칠, 도시 점 크게 키우고 pulsing 애니메이션 추가, 고정 툴팁 표시) & v1.1 버전 표시
+- [x] Phase 17: 2026-07-29 드롭다운 선택 즉시 검색(Search 버튼 제거) 및 첫 도시 검색 강조 누락 수정
 
 ---
 
@@ -377,7 +378,7 @@ Globe Instance
 | USA 버튼 | 미국 중심으로 이동 |
 | Europe 버튼 | 유럽 중심으로 이동 |
 | 검색창 | 국가, 미국 주, 세계 도시, 미국 도시, 고정 지역명 후보를 pull-down으로 제공 |
-| Search 버튼 | 선택/입력된 지명을 화면 중심으로 카메라 이동 |
+| 검색 실행 | 후보 선택 즉시 또는 Enter 입력 시 해당 지명을 화면 중심으로 카메라 이동 (변경 19) |
 
 - **수정 파일**: `index.html`, `css/style.css`, `js/main.js`, `js/data-loader.js`, `service-worker.js`, `cache-manifest.json`
 - 고정 view target은 South Korea, USA, Europe을 `CAMERA.targets`에 정의한다.
@@ -538,6 +539,24 @@ Globe Instance
 - 상세 국가 데이터가 준비되면 `polygonLayer.setFeatures()`로 국가 polygon만 교체하고, 검색 인덱스도 상세 국가 중심점 기준으로 갱신한다.
 - 모바일 또는 낮은 성능 profile에서는 상세 국가 데이터 자동 업그레이드를 생략해 첫 실행 후에도 CPU/네트워크 부담을 줄인다.
 - Service Worker cache version은 `2026-05-07-webgl-message-v36`이다.
+
+### 변경 19 — 드롭다운 선택 즉시 검색과 첫 도시 검색 강조 누락 수정
+
+| 항목 | 변경 전 | 변경 후 |
+|------|---------|---------|
+| 검색 실행 | 값 입력 후 Search 버튼 클릭 필요 | datalist 후보를 고르면 즉시 검색 실행, Search 버튼 제거 |
+| Enter 검색 | form 암묵적 submit에 의존 | `keydown` Enter 핸들러에서 직접 실행 |
+| 첫/두 번째 도시 검색 강조 | 반짝이는 pulse ring과 화살표가 표시되지 않음 | 첫 검색부터 정상 표시 |
+| 강조 클래스 적용 방식 | `htmlElementsData()` 재바인딩으로 마커 재생성 유도 | 이미 생성된 마커 DOM에 `searched` 클래스를 직접 토글 |
+| 강조 대상이 없는 항목(Europe 등) | 직전 검색 강조가 그대로 남음 | 이전 강조를 해제 |
+
+- **수정 파일**: `index.html`, `js/main.js`, `js/layers.js`, `service-worker.js`, `cache-manifest.json`
+- 원인: globe.gl(three-globe)의 HTML elements layer는 데이터 join 시 **신규 항목에만** `htmlElement` accessor를 호출한다. 같은 도시 객체 배열을 다시 바인딩하면 기존 엘리먼트가 그대로 재사용되어 `createCityDotElement()`가 다시 실행되지 않고, 따라서 `searched` 클래스가 붙지 않았다. 나라를 검색하면 바인딩 데이터가 가상 마커 1개로 교체되어 도시 마커가 모두 제거되고, 그 다음 도시 검색에서 전체가 새로 생성되면서 강조가 살아나는 것처럼 보였다.
+- 해결: `cityDotElements` (WeakMap, point → element) 레지스트리와 `applySearchDotHighlight()`로 기존 마커 DOM의 클래스를 직접 갱신한다. 바인딩 교체는 `setHtmlElementsMode(globe, 'all' | 'single' | 'none')`로 필요한 경우에만 수행한다.
+- 도시 마커 토글 버튼은 `setCityMarkersVisible()`을 통해 바인딩 상태를 함께 갱신한다.
+- datalist 선택은 브라우저별로 `input`(inputType 없음) 또는 `change`로 전달되므로 두 이벤트를 모두 처리하고, 후보 label과 정확히 일치할 때만 자동 실행한다. 400ms 내 같은 검색 중복 실행은 무시한다.
+- 검색 실행 시 입력창을 `blur()`하여 드롭다운이 지구본을 가리지 않게 한다.
+- Service Worker cache version은 `2026-07-29-search-autorun-v42`이다.
 
 ---
 

@@ -7,6 +7,7 @@ import {
   setupPolygonLayer,
   setupPointLayer,
   highlightSearchPlace,
+  setCityMarkersVisible,
 } from './layers.js';
 import { tts } from './tts.js';
 
@@ -440,7 +441,7 @@ function wireToggles({ globe, polygonLayer, countryFeats, usStateFeats, allPoint
     get('toggle-cities').addEventListener('click', () => {
       citiesOn = !citiesOn;
       globe.pointsData(citiesOn ? allPoints : []);
-      globe.htmlElementsData(citiesOn ? cityHtmlPoints : []);
+      setCityMarkersVisible(globe, citiesOn && cityHtmlPoints.length > 0);
       setPointHitTestingEnabled(citiesOn);
       get('toggle-cities').classList.toggle('off', !citiesOn);
     });
@@ -494,17 +495,14 @@ function wireSearch({ globe, searchItems }) {
   if (!form || !input || !options) return;
 
   let activeSearchItems = searchItems;
+  let lastAutoRunKey = '';
+  let autoRunResetTimer = 0;
   populateSearchOptions(options, activeSearchItems);
 
-  input.addEventListener('input', () => {
-    input.classList.remove('invalid');
-    input.setCustomValidity('');
-  });
-
-  form.addEventListener('submit', event => {
-    event.preventDefault();
-    const item = findSearchItem(activeSearchItems, input.value);
+  function runSearch(query, { silent = false } = {}) {
+    const item = findSearchItem(activeSearchItems, query);
     if (!item) {
+      if (silent) return;
       input.classList.add('invalid');
       input.setCustomValidity('No matching place');
       input.reportValidity();
@@ -514,8 +512,45 @@ function wireSearch({ globe, searchItems }) {
     input.classList.remove('invalid');
     input.setCustomValidity('');
     input.value = item.label;
+    input.blur();   // 드롭다운을 닫아 지구본이 가려지지 않도록 함
     moveToView(globe, item.target);
     highlightSearchPlace(globe, item);
+
+    // 직후에 따라오는 change/input 이벤트로 같은 검색이 다시 실행되지 않도록 잠시 막는다
+    lastAutoRunKey = normalizeSearchText(item.label);
+    window.clearTimeout(autoRunResetTimer);
+    autoRunResetTimer = window.setTimeout(() => { lastAutoRunKey = ''; }, 400);
+  }
+
+  // 드롭다운(datalist) 항목을 고르면 Search 버튼 없이 바로 검색한다.
+  // 브라우저별로 datalist 선택은 input(inputType 없는 이벤트) 또는 change 로 도착하므로 둘 다 처리한다.
+  function autoRunFromOption(value) {
+    if (!isExactOptionLabel(activeSearchItems, value)) return;
+    const key = normalizeSearchText(value);
+    if (!key || key === lastAutoRunKey) return;
+    runSearch(value, { silent: true });
+  }
+
+  input.addEventListener('input', () => {
+    input.classList.remove('invalid');
+    input.setCustomValidity('');
+    autoRunFromOption(input.value);
+  });
+
+  input.addEventListener('change', () => {
+    autoRunFromOption(input.value);
+  });
+
+  // Search 버튼이 없으므로 Enter 로 직접 검색을 실행한다 (form 암묵적 submit 에 의존하지 않음)
+  input.addEventListener('keydown', event => {
+    if (event.key !== 'Enter') return;
+    event.preventDefault();
+    runSearch(input.value);
+  });
+
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    runSearch(input.value);
   });
 
   return {
@@ -535,6 +570,12 @@ function populateSearchOptions(options, searchItems) {
     fragment.appendChild(option);
   });
   options.replaceChildren(fragment);
+}
+
+function isExactOptionLabel(searchItems, value) {
+  const needle = String(value || '').trim().toLowerCase();
+  if (!needle) return false;
+  return searchItems.some(item => item.label.toLowerCase() === needle);
 }
 
 function findSearchItem(searchItems, query) {

@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'pj-globe-';
-const CACHE_VERSION = '2026-07-14-search-highlight-v41';
+const CACHE_VERSION = '2026-07-29-search-autorun-v42';
 const CACHE_NAME = `${CACHE_PREFIX}${CACHE_VERSION}`;
 const MANIFEST_URL = new URL('cache-manifest.json', self.registration.scope);
 

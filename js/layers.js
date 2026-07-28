@@ -58,6 +58,11 @@ let highlightedPolygon = null;
 export let searchHighlightedCountry = null;
 export let searchHighlightedPoint = null;
 let htmlMarkersEnabled = true;
+// HTML 마커 DOM 은 데이터 바인딩 시 "신규 항목"에만 다시 생성되므로,
+// 이미 존재하는 엘리먼트에 강조 클래스를 직접 토글하기 위한 레지스트리.
+const cityDotElements = new WeakMap();
+// 현재 htmlElementsData 에 바인딩된 형태: 'all' | 'single' | 'none'
+let htmlElementsMode = 'none';
 
 const capColor = f => {
   if (f === searchHighlightedCountry) return 'rgba(255, 235, 59, 0.70)'; // 검색 강조 노란색
@@ -879,6 +884,7 @@ export function setupPointLayer(globe, worldCities, usData, options = {}) {
   ];
 
   pointHitTargets = points;
+  htmlElementsMode = htmlMarkersEnabled ? 'all' : 'none';
   setPointHitTestingEnabled(true);
 
   globe
@@ -932,7 +938,40 @@ function createCityDotElement(point) {
   dot.style.setProperty('--city-dot-size', `${point.dotSizePx}px`);
   dot.setAttribute('aria-hidden', 'true');
   dot.__cityPoint = point;
+  cityDotElements.set(point, dot);
   return dot;
+}
+
+// htmlElementsData 바인딩을 필요한 경우에만 교체한다.
+// 'all' 이 이미 떠 있는데 다시 바인딩하면 기존 엘리먼트가 재사용되어 클래스가 갱신되지 않으므로,
+// 강조 표시는 applySearchDotHighlight() 로 따로 처리한다.
+function setHtmlElementsMode(globe, mode, singlePoint = null) {
+  if (mode === 'single') {
+    globe.htmlElementsData(singlePoint ? [singlePoint] : []);
+    htmlElementsMode = 'single';
+    return;
+  }
+
+  if (htmlElementsMode === mode) return;
+  globe.htmlElementsData(mode === 'all' ? pointHitTargets : []);
+  htmlElementsMode = mode;
+}
+
+// 도시 마커 토글 시에도 바인딩 상태(htmlElementsMode)를 함께 갱신한다.
+export function setCityMarkersVisible(globe, visible) {
+  setHtmlElementsMode(globe, visible && htmlMarkersEnabled ? 'all' : 'none');
+  applySearchDotHighlight();
+}
+
+// 이미 만들어진 마커 DOM 에 검색 강조 클래스를 직접 반영한다.
+// (htmlElementsData 재바인딩만으로는 기존 엘리먼트가 재생성되지 않아 클래스가 붙지 않음)
+function applySearchDotHighlight() {
+  document.querySelectorAll('.city-dot.searched')
+    .forEach(el => el.classList.remove('searched'));
+
+  if (!searchHighlightedPoint) return;
+  const dot = cityDotElements.get(searchHighlightedPoint);
+  if (dot) dot.classList.add('searched');
 }
 
 // ── Label layer ──────────────────────────────────────────────────────────────
@@ -967,7 +1006,8 @@ export function highlightSearchPlace(globe, item) {
     // 강조 해제 시 리렌더링 및 복원
     globe.polygonCapColor(capColor);
     globe.pointRadius(getPointRadius);
-    globe.htmlElementsData(htmlMarkersEnabled ? pointHitTargets : []);
+    setHtmlElementsMode(globe, htmlMarkersEnabled ? 'all' : 'none');
+    applySearchDotHighlight();
     tooltip.hide();
     return;
   }
@@ -996,10 +1036,11 @@ export function highlightSearchPlace(globe, item) {
       ref: ref
     };
     searchHighlightedPoint = countryMarkerPoint;
-    
+
     // 가상의 나라 마커 1개만 임시 활성화하여 노란색 화살표와 펄스 링 표시
-    globe.htmlElementsData([searchHighlightedPoint]);
-    
+    setHtmlElementsMode(globe, 'single', searchHighlightedPoint);
+    applySearchDotHighlight();
+
     // 툴팁 고정 표시
     const name = getFeatureName(ref);
     const sub = ref._usState ? 'US State' : 'Country';
@@ -1016,17 +1057,28 @@ export function highlightSearchPlace(globe, item) {
       
       // HTML 마커 갱신 (성능 설정에 맞춰 유연하게 렌더링)
       if (htmlMarkersEnabled) {
-        // 이미 켜져있는 상태면 데이터 바인딩 갱신으로 재생성 및 클래스 부여 유도
-        globe.htmlElementsData([...pointHitTargets]);
+        // 전체 도시 마커가 이미 떠 있으면 그대로 두고, 클래스만 직접 토글한다
+        setHtmlElementsMode(globe, 'all');
       } else {
         // 꺼져있는 상태면 강조할 단 하나의 도시 마커만 임시 활성화하여 펄스 링과 화살표 표시
-        globe.htmlElementsData([searchHighlightedPoint]);
+        setHtmlElementsMode(globe, 'single', searchHighlightedPoint);
       }
-      
+      applySearchDotHighlight();
+
       // 툴팁 고정 표시
       const icon = point.color === CAPITAL_POINT_COLOR ? '🔴' : '🔵';
       const html = `<div class="tt-title">${icon} ${point.label}</div><div class="tt-sub">${point.sub}</div>`;
       tooltip.showPanel(html);
+      return;
     }
+  }
+
+  // 강조 대상이 없는 항목(예: Europe 리전)이면 이전 강조 표시만 해제한다
+  if (!searchHighlightedPoint) {
+    globe.polygonCapColor(capColor);
+    globe.pointRadius(getPointRadius);
+    setHtmlElementsMode(globe, htmlMarkersEnabled ? 'all' : 'none');
+    applySearchDotHighlight();
+    tooltip.hide();
   }
 }

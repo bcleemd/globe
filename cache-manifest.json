@@ -1,12 +1,12 @@
 {
-  "version": "2026-07-14-search-highlight-v41",
+  "version": "2026-07-29-search-autorun-v42",
   "precache": [
-    { "url": "./", "size": 5210 },
-    { "url": "index.html", "size": 5210 },
+    { "url": "./", "size": 5129 },
+    { "url": "index.html", "size": 5129 },
     { "url": "cache-manifest.json", "size": 828 },
     { "url": "css/style.css", "size": 10348 },
-    { "url": "js/main.js", "size": 24611 },
-    { "url": "js/layers.js", "size": 33120 },
+    { "url": "js/main.js", "size": 25833 },
+    { "url": "js/layers.js", "size": 35010 },
     { "url": "js/data-loader.js", "size": 6591 },
     { "url": "js/tooltip.js", "size": 1369 },
     { "url": "js/tts.js", "size": 2842 },
